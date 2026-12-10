@@ -10,6 +10,7 @@ import { CheckCircle2, ExternalLink, Globe, Plus, Search, X, XCircle } from "luc
 import { useThemeStore } from "@/components/providers/app-providers";
 import {
   CanonicalContentType,
+  isValidTransition,
   WORKFLOW_STATUS_LABELS,
   WorkflowStage,
   WorkflowStatus
@@ -659,38 +660,53 @@ export function CanonicalGridPage({
       </div>
 
       {/* Bulk Action Bar */}
-      {selectedIds.length > 0 && (
-        <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-primary/30 bg-primary/5 px-4 py-2.5 text-xs shadow-sm">
-          <span className="font-semibold tabular-nums">{selectedIds.length} records selected</span>
-          <div className="flex flex-wrap items-center gap-2">
-            <button type="button" onClick={() => handleBulkAction("accepted")} className="rounded-md bg-emerald-600 px-3 py-1.5 font-medium text-white hover:bg-emerald-700 transition-colors">
-              Approve (Accept)
-            </button>
-            <button type="button" onClick={() => handleBulkAction("rejected")} className="rounded-md bg-rose-600 px-3 py-1.5 font-medium text-white hover:bg-rose-700 transition-colors">
-              Reject
-            </button>
-            <button type="button" onClick={() => handleBulkAction("preparing")} className="rounded-md border bg-card px-3 py-1.5 font-medium hover:bg-muted transition-colors">
-              Move to Preparing
-            </button>
-            <button type="button" onClick={() => handleBulkAction("ready_to_publish")} className="rounded-md bg-indigo-600 px-3 py-1.5 font-medium text-white hover:bg-indigo-700 transition-colors">
-              Mark Ready to Publish
-            </button>
-            <button type="button" onClick={() => handleBulkAction("pending_screening")} className="rounded-md border bg-card px-3 py-1.5 font-medium hover:bg-muted transition-colors">
-              Reconsider
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setSelectedIds([]);
-                gridRef.current?.api?.deselectAll();
-              }}
-              className="text-muted-foreground hover:text-foreground underline ml-1"
-            >
-              Clear Selection
-            </button>
+      {selectedIds.length > 0 && (() => {
+        const selectedRows = (data?.items ?? []).filter((r) => selectedIds.includes(r.id));
+        const canMoveTo = (target: WorkflowStatus) =>
+          selectedRows.some((r) => isValidTransition(r.status, target));
+        return (
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-primary/30 bg-primary/5 px-4 py-2.5 text-xs shadow-sm">
+            <span className="font-semibold tabular-nums">{selectedIds.length} records selected</span>
+            <div className="flex flex-wrap items-center gap-2">
+              {canMoveTo("accepted") && (
+                <button type="button" onClick={() => handleBulkAction("accepted")} className="rounded-md bg-emerald-600 px-3 py-1.5 font-medium text-white hover:bg-emerald-700 transition-colors">
+                  Approve (Accept)
+                </button>
+              )}
+              {canMoveTo("rejected") && (
+                <button type="button" onClick={() => handleBulkAction("rejected")} className="rounded-md bg-rose-600 px-3 py-1.5 font-medium text-white hover:bg-rose-700 transition-colors">
+                  Reject
+                </button>
+              )}
+              {canMoveTo("preparing") && (
+                <button type="button" onClick={() => handleBulkAction("preparing")} className="rounded-md border bg-card px-3 py-1.5 font-medium hover:bg-muted transition-colors">
+                  Move to Preparing
+                </button>
+              )}
+              {canMoveTo("ready_to_publish") && (
+                <button type="button" onClick={() => handleBulkAction("ready_to_publish")} className="rounded-md bg-indigo-600 px-3 py-1.5 font-medium text-white hover:bg-indigo-700 transition-colors">
+                  Mark Ready to Publish
+                </button>
+              )}
+              {canMoveTo("pending_screening") && (
+                <button type="button" onClick={() => handleBulkAction("pending_screening")} className="rounded-md border bg-card px-3 py-1.5 font-medium hover:bg-muted transition-colors">
+                  Reconsider
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => {
+                  setSelectedIds([]);
+                  gridRef.current?.api?.deselectAll();
+                }}
+                className="text-muted-foreground hover:text-foreground underline ml-1"
+              >
+                Clear Selection
+              </button>
+            </div>
           </div>
-        </div>
-      )}
+        );
+      })()}
 
       {feedbackBanner && (
         <div className="rounded-lg border bg-card px-4 py-2.5 text-xs flex items-center justify-between shadow-sm">
