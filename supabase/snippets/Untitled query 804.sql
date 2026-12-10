@@ -1,0 +1,1 @@
+update public.events set image_url=replace(image_url,'%40','@') where slug in ('guided-snorkelling-at-little-bay-2027-01-13','dr-rip-s-science-of-the-surf-2027-01-21') and status='pending_screening' and is_published=false returning title;

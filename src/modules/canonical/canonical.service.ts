@@ -1,0 +1,693 @@
+import { randomUUID } from "node:crypto";
+import { createClient } from "@supabase/supabase-js";
+import { getSupabaseAdmin } from "@/lib/database/supabase-server";
+import { AppError, ConflictError, NotFoundError, ValidationError } from "@/lib/errors";
+import { slugify, validateExternalHttpUrl } from "@/lib/security/url";
+import { uploadPermanentImage } from "@/modules/media/cloudinary.service";
+import {
+  CanonicalContentType,
+  isValidTransition,
+  STAGE_STATUSES,
+  WorkflowStage,
+  WorkflowStatus
+} from "./workflow";
+
+export interface CanonicalEventRow {
+  id: string;
+  title: string;
+  slug: string;
+  description: string | null;
+  category: string;
+  event_type: string;
+  event_date: string | null;
+  start_time: string | null;
+  end_time: string | null;
+  starts_at: string;
+  ends_at: string | null;
+  timezone: string;
+  venue: string | null;
+  address: string | null;
+  suburb: string | null;
+  organizer: string | null;
+  contact_information: string | null;
+  ticket_url: string | null;
+  is_free: boolean;
+  ticket_price: number | null;
+  booking_info: string | null;
+  tags: string[];
+  source_url: string | null;
+  image_url: string | null;
+  image_path: string | null;
+  stored_image_url?: string | null;
+  status: WorkflowStatus;
+  review_notes: string | null;
+  approved_at: string | null;
+  approved_by: string | null;
+  is_published: boolean;
+  published_url: string | null;
+  published_at: string | null;
+  external_record_id: string | null;
+  last_publish_error: string | null;
+  created_by: string;
+  updated_by: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface CanonicalBusinessRow {
+  id: string;
+  business_name: string;
+  slug: string;
+  description: string | null;
+  business_category: string;
+  subcategory: string | null;
+  address: string | null;
+  suburb: string | null;
+  phone: string | null;
+  email: string | null;
+  website_url: string | null;
+  operating_hours: string | null;
+  contact_name: string | null;
+  facebook_url: string | null;
+  instagram_url: string | null;
+  linkedin_url: string | null;
+  tags: string[];
+  source_url: string | null;
+  image_url: string | null;
+  image_path: string | null;
+  stored_image_url?: string | null;
+  status: WorkflowStatus;
+  review_notes: string | null;
+  approved_at: string | null;
+  approved_by: string | null;
+  is_published: boolean;
+  published_url: string | null;
+  published_at: string | null;
+  external_record_id: string | null;
+  last_publish_error: string | null;
+  created_by: string;
+  updated_by: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export type CanonicalRow = CanonicalEventRow | CanonicalBusinessRow;
+
+function tableName(type: CanonicalContentType): "events" | "businesses" {
+  return type === "event" ? "events" : "businesses";
+}
+
+function getTitle(row: CanonicalRow, type: CanonicalContentType): string {
+  return type === "event"
+    ? (row as CanonicalEventRow).title
+    : (row as CanonicalBusinessRow).business_name;
+}
+
+const STORAGE_BUCKET = "ops-media";
+
+async function attachSignedUrls<
+  T extends {
+    image_path: string | null;
+    permanent_image_url?: string | null;
+    stored_image_url?: string | null;
+  }
+>(rows: T[]): Promise<T[]> {
+  const needSigned = rows.filter((r) => !r.permanent_image_url && Boolean(r.image_path));
+  const urlMap = new Map<string, string>();
+  if (needSigned.length > 0) {
+    const sb = getSupabaseAdmin();
+    const paths = [...new Set(needSigned.map((r) => r.image_path!))];
+    const { data } = await sb.storage.from(STORAGE_BUCKET).createSignedUrls(paths, 3600);
+    for (const entry of data ?? []) {
+      if (entry.path && entry.signedUrl) {
+        urlMap.set(entry.path, entry.signedUrl);
+      }
+    }
+  }
+
+  return rows.map((r) => ({
+    ...r,
+    stored_image_url: r.permanent_image_url ?? (r.image_path ? urlMap.get(r.image_path) ?? null : null)
+  }));
+}
+
+export interface ListCanonicalFilter {
+  stage?: WorkflowStage;
+  status?: WorkflowStatus;
+  is_published?: boolean;
+  category?: string;
+  search?: string;
+  page?: number;
+  pageSize?: number;
+}
+
+export async function listCanonicalRecords(type: CanonicalContentType, filter: ListCanonicalFilter = {}) {
+  const sb = getSupabaseAdmin();
+  const table = tableName(type);
+  const page = Math.max(1, filter.page ?? 1);
+  const pageSize = Math.min(200, Math.max(1, filter.pageSize ?? 50));
+
+  let query = sb.from(table).select("*", { count: "exact" });
+
+  if (filter.status) {
+    query = query.eq("status", filter.status);
+  } else if (filter.stage && filter.stage !== "all") {
+    query = query.in("status", STAGE_STATUSES[filter.stage]);
+  }
+
+  if (filter.is_published !== undefined) {
+    query = query.eq("is_published", filter.is_published);
+  }
+
+  if (filter.category) {
+    query = query.eq(type === "event" ? "category" : "business_category", filter.category);
+  }
+
+  if (filter.search && filter.search.trim()) {
+    const q = filter.search.trim();
+    if (type === "event") {
+      query = query.or(`title.ilike.%${q}%,venue.ilike.%${q}%,suburb.ilike.%${q}%`);
+    } else {
+      query = query.or(`business_name.ilike.%${q}%,suburb.ilike.%${q}%,address.ilike.%${q}%`);
+    }
+  }
+
+  query = query
+    .order("updated_at", { ascending: false })
+    .range((page - 1) * pageSize, page * pageSize - 1);
+
+  const { data, error, count } = await query;
+  if (error) throw new AppError("DB_QUERY_ERROR", error.message, 500);
+
+  const items = await attachSignedUrls((data ?? []) as CanonicalRow[]);
+  return {
+    items,
+    total: count ?? items.length,
+    page,
+    pageSize
+  };
+}
+
+export async function getCanonicalRecord(type: CanonicalContentType, id: string): Promise<CanonicalRow> {
+  const sb = getSupabaseAdmin();
+  const { data, error } = await sb.from(tableName(type)).select("*").eq("id", id).maybeSingle();
+  if (error) throw new AppError("DB_QUERY_ERROR", error.message, 500);
+  if (!data) throw new NotFoundError(`${type} ${id} not found.`);
+  const [enriched] = await attachSignedUrls([data as CanonicalRow]);
+  return enriched!;
+}
+
+export async function createCanonicalRecord(
+  type: CanonicalContentType,
+  input: Record<string, unknown>,
+  actorLabel: string
+): Promise<CanonicalRow> {
+  const sb = getSupabaseAdmin();
+  const id = randomUUID();
+
+  if (input.source_url) validateExternalHttpUrl(String(input.source_url), "source_url");
+  if (input.image_url) validateExternalHttpUrl(String(input.image_url), "image_url");
+
+  if (type === "event") {
+    const title = String(input.title ?? "").trim();
+    if (!title) throw new ValidationError("Event title is required.");
+    const startsAt = String(input.starts_at ?? new Date(Date.now() + 7 * 86_400_000).toISOString());
+    const endsAt = input.ends_at ? String(input.ends_at) : null;
+    if (endsAt && new Date(endsAt).getTime() < new Date(startsAt).getTime()) {
+      throw new ValidationError("End date/time must not be earlier than start date/time.");
+    }
+
+    const row = {
+      id,
+      title,
+      slug: `${slugify(title)}-${id.slice(0, 6)}`,
+      description: input.description ? String(input.description) : null,
+      category: String(input.category || "community"),
+      event_type: String(input.event_type || "community-event"),
+      event_date: startsAt.slice(0, 10),
+      start_time: input.start_time ? String(input.start_time) : startsAt.slice(11, 16),
+      end_time: input.end_time ? String(input.end_time) : endsAt ? endsAt.slice(11, 16) : null,
+      starts_at: startsAt,
+      ends_at: endsAt,
+      timezone: String(input.timezone || "Australia/Sydney"),
+      venue: input.venue ? String(input.venue) : null,
+      address: input.address ? String(input.address) : null,
+      suburb: input.suburb ? String(input.suburb) : null,
+      organizer: input.organizer ? String(input.organizer) : null,
+      contact_information: input.contact_information ? String(input.contact_information) : null,
+      ticket_url: input.ticket_url ? validateExternalHttpUrl(String(input.ticket_url), "ticket_url") : null,
+      is_free: input.is_free !== undefined ? Boolean(input.is_free) : true,
+      ticket_price: input.ticket_price != null && input.ticket_price !== "" ? Number(input.ticket_price) : null,
+      booking_info: input.booking_info ? String(input.booking_info) : null,
+      tags: Array.isArray(input.tags) ? input.tags.map(String) : [],
+      source_url: input.source_url ? String(input.source_url) : null,
+      image_url: input.image_url ? String(input.image_url) : null,
+      status: "pending_screening",
+      created_by: actorLabel,
+      updated_by: actorLabel
+    };
+
+    const { data, error } = await sb.from("events").insert(row).select("*").single();
+    if (error) throw new AppError("DB_INSERT_ERROR", error.message, 500);
+    return data as CanonicalEventRow;
+  }
+
+  const businessName = String(input.business_name ?? "").trim();
+  if (!businessName) throw new ValidationError("Business name is required.");
+
+  const row = {
+    id,
+    business_name: businessName,
+    slug: `${slugify(businessName)}-${id.slice(0, 6)}`,
+    description: input.description ? String(input.description) : null,
+    business_category: String(input.business_category || "eats"),
+    subcategory: input.subcategory ? String(input.subcategory) : null,
+    address: input.address ? String(input.address) : null,
+    suburb: input.suburb ? String(input.suburb) : null,
+    phone: input.phone ? String(input.phone) : null,
+    email: input.email ? String(input.email) : null,
+    website_url: input.website_url ? validateExternalHttpUrl(String(input.website_url), "website_url") : null,
+    operating_hours: input.operating_hours ? String(input.operating_hours) : null,
+    contact_name: input.contact_name ? String(input.contact_name) : null,
+    facebook_url: input.facebook_url ? validateExternalHttpUrl(String(input.facebook_url), "facebook_url") : null,
+    instagram_url: input.instagram_url ? validateExternalHttpUrl(String(input.instagram_url), "instagram_url") : null,
+    linkedin_url: input.linkedin_url ? validateExternalHttpUrl(String(input.linkedin_url), "linkedin_url") : null,
+    tags: Array.isArray(input.tags) ? input.tags.map(String) : [],
+    source_url: input.source_url ? String(input.source_url) : null,
+    image_url: input.image_url ? String(input.image_url) : null,
+    status: "pending_screening",
+    created_by: actorLabel,
+    updated_by: actorLabel
+  };
+
+  const { data, error } = await sb.from("businesses").insert(row).select("*").single();
+  if (error) throw new AppError("DB_INSERT_ERROR", error.message, 500);
+  return data as CanonicalBusinessRow;
+}
+
+export async function updateCanonicalRecord(
+  type: CanonicalContentType,
+  id: string,
+  patch: Record<string, unknown>,
+  actorLabel: string
+): Promise<CanonicalRow> {
+  const existing = await getCanonicalRecord(type, id);
+  const sb = getSupabaseAdmin();
+
+  const allowedEventFields = new Set([
+    "title", "description", "category", "event_type", "event_date", "start_time", "end_time",
+    "starts_at", "ends_at", "timezone", "venue", "address", "suburb", "organizer",
+    "contact_information", "ticket_url", "is_free", "ticket_price", "booking_info",
+    "tags", "source_url", "image_url", "image_path", "review_notes"
+  ]);
+  const allowedBizFields = new Set([
+    "business_name", "description", "business_category", "subcategory", "address", "suburb",
+    "phone", "email", "website_url", "operating_hours", "contact_name",
+    "facebook_url", "instagram_url", "linkedin_url", "tags", "source_url", "image_url",
+    "image_path", "review_notes"
+  ]);
+
+  const allowed = type === "event" ? allowedEventFields : allowedBizFields;
+  const updateData: Record<string, unknown> = { updated_by: actorLabel };
+
+  for (const [key, val] of Object.entries(patch)) {
+    if (!allowed.has(key)) continue;
+    if ((key === "source_url" || key === "image_url" || key === "website_url" || key === "ticket_url") && val) {
+      updateData[key] = validateExternalHttpUrl(String(val), key);
+    } else {
+      updateData[key] = val;
+    }
+  }
+
+  if (patch.status && patch.status !== existing.status) {
+    const target = patch.status as WorkflowStatus;
+    if (!isValidTransition(existing.status, target)) {
+      throw new ConflictError(
+        `Invalid workflow transition from "${existing.status}" to "${target}".`,
+        "INVALID_STATE_TRANSITION"
+      );
+    }
+    updateData.status = target;
+    if (target === "accepted" || target === "ready_to_publish") {
+      updateData.approved_at = new Date().toISOString();
+      updateData.approved_by = actorLabel;
+    }
+  }
+
+  const { data, error } = await sb
+    .from(tableName(type))
+    .update(updateData)
+    .eq("id", id)
+    .select("*")
+    .single();
+  if (error) throw new AppError("DB_UPDATE_ERROR", error.message, 500);
+
+  const [enriched] = await attachSignedUrls([data as CanonicalRow]);
+  return enriched!;
+}
+
+export async function bulkTransitionRecords(
+  type: CanonicalContentType,
+  ids: string[],
+  targetStatus: WorkflowStatus,
+  reviewNotes: string | undefined,
+  actorLabel: string
+) {
+  if (!ids || ids.length === 0) {
+    throw new ValidationError("At least one record ID is required.");
+  }
+
+  const sb = getSupabaseAdmin();
+  const table = tableName(type);
+  const { data: rows, error } = await sb.from(table).select("*").in("id", ids);
+  if (error) throw new AppError("DB_QUERY_ERROR", error.message, 500);
+
+  const foundRows = (rows ?? []) as CanonicalRow[];
+  const eligibleIds: string[] = [];
+  const skipped: Array<{ id: string; title: string; reason: string }> = [];
+
+  for (const row of foundRows) {
+    if (!isValidTransition(row.status, targetStatus)) {
+      skipped.push({
+        id: row.id,
+        title: getTitle(row, type),
+        reason: `Cannot transition from "${row.status}" to "${targetStatus}".`
+      });
+    } else {
+      eligibleIds.push(row.id);
+    }
+  }
+
+  let updated: CanonicalRow[] = [];
+  if (eligibleIds.length > 0) {
+    const patch: Record<string, unknown> = {
+      status: targetStatus,
+      updated_by: actorLabel
+    };
+    if (reviewNotes !== undefined && reviewNotes.trim()) {
+      patch.review_notes = reviewNotes.trim();
+    }
+    if (targetStatus === "accepted" || targetStatus === "ready_to_publish") {
+      patch.approved_at = new Date().toISOString();
+      patch.approved_by = actorLabel;
+    }
+
+    const { data: updData, error: updErr } = await sb
+      .from(table)
+      .update(patch)
+      .in("id", eligibleIds)
+      .select("*");
+    if (updErr) throw new AppError("DB_UPDATE_ERROR", updErr.message, 500);
+    updated = (updData ?? []) as CanonicalRow[];
+  }
+
+  return {
+    target_status: targetStatus,
+    updated_count: updated.length,
+    skipped_count: skipped.length,
+    updated_ids: updated.map((r) => r.id),
+    skipped
+  };
+}
+
+export async function uploadCanonicalImage(
+  type: CanonicalContentType,
+  id: string,
+  fileBuffer: Buffer,
+  fileName: string,
+  mimeType: string,
+  actorLabel: string,
+  sourceUrl?: string | null
+) {
+  await getCanonicalRecord(type, id);
+  const stored = await uploadPermanentImage({
+    type,
+    recordId: id,
+    buffer: fileBuffer,
+    fileName,
+    declaredMime: mimeType,
+    purpose: "cover"
+  });
+
+  const sb = getSupabaseAdmin();
+  await sb
+    .from("canonical_assets")
+    .update({ lifecycle_status: "replaced", replaced_at: new Date().toISOString() })
+    .eq("content_type", type)
+    .eq("record_id", id)
+    .eq("lifecycle_status", "active");
+
+  await sb.from("canonical_assets").insert({
+    content_type: type,
+    record_id: id,
+    storage_provider: stored.storage_provider,
+    public_id: stored.public_id,
+    pathname: stored.pathname,
+    permanent_url: stored.permanent_url,
+    source_url: sourceUrl ?? null,
+    mime_type: stored.mime_type,
+    file_size: stored.file_size,
+    width: stored.width,
+    height: stored.height,
+    purpose: "cover",
+    uploaded_by: actorLabel,
+    lifecycle_status: "active"
+  });
+
+  const { data: updated, error: dbErr } = await sb
+    .from(tableName(type))
+    .update({
+      image_path: stored.pathname,
+      permanent_image_url: stored.permanent_url,
+      image_public_id: stored.public_id,
+      image_storage_provider: stored.storage_provider,
+      updated_by: actorLabel
+    })
+    .eq("id", id)
+    .select("*")
+    .single();
+  if (dbErr) throw new AppError("DB_UPDATE_ERROR", dbErr.message, 500);
+
+  const [enriched] = await attachSignedUrls([updated as CanonicalRow]);
+  return enriched!;
+}
+
+export async function removeCanonicalImage(type: CanonicalContentType, id: string, actorLabel: string) {
+  await getCanonicalRecord(type, id);
+  const sb = getSupabaseAdmin();
+
+  await sb
+    .from("canonical_assets")
+    .update({ lifecycle_status: "orphaned", replaced_at: new Date().toISOString() })
+    .eq("content_type", type)
+    .eq("record_id", id)
+    .eq("lifecycle_status", "active");
+
+  const { data, error } = await sb
+    .from(tableName(type))
+    .update({
+      image_path: null,
+      permanent_image_url: null,
+      image_public_id: null,
+      image_storage_provider: null,
+      updated_by: actorLabel
+    })
+    .eq("id", id)
+    .select("*")
+    .single();
+  if (error) throw new AppError("DB_UPDATE_ERROR", error.message, 500);
+  return data as CanonicalRow;
+}
+
+const NV_BIZ_CAT_MAP: Record<string, string> = {
+  hospitality: "eats",
+  "home-trades": "tradies",
+  "health-beauty": "wellness",
+  "fitness-recreation": "wellness"
+};
+
+export async function publishCanonicalRecordToNV(
+  type: CanonicalContentType,
+  id: string,
+  actorLabel: string
+): Promise<CanonicalRow> {
+  const record = await getCanonicalRecord(type, id);
+  if (record.status !== "ready_to_publish") {
+    throw new ConflictError(
+      `Record must be in "ready_to_publish" status before publishing (currently "${record.status}").`,
+      "NOT_READY_TO_PUBLISH"
+    );
+  }
+
+  const nvUrl = process.env.NV_SUPABASE_URL;
+  const nvKey = process.env.NV_SUPABASE_SERVICE_ROLE_KEY;
+  if (!nvUrl || !nvKey) {
+    throw new AppError("NV_NOT_CONFIGURED", "NV_SUPABASE_URL and NV_SUPABASE_SERVICE_ROLE_KEY are not configured.", 500);
+  }
+
+  const nv = createClient(nvUrl, nvKey, { auth: { persistSession: false, autoRefreshToken: false } });
+  const sb = getSupabaseAdmin();
+  const nowIso = new Date().toISOString();
+  const effectiveImageUrl = record.stored_image_url ?? record.image_url ?? null;
+
+  try {
+    if (type === "event") {
+      const evt = record as CanonicalEventRow;
+      let suburbId: string | null = null;
+      if (evt.suburb) {
+        const { data: sub } = await nv.from("suburbs").select("id").ilike("name", evt.suburb).maybeSingle();
+        suburbId = sub?.id ?? null;
+      }
+      const { data: cat } = await nv.from("event_categories").select("id").eq("slug", evt.category).maybeSingle();
+
+      const { data: saved, error } = await nv
+        .from("events")
+        .upsert(
+          {
+            slug: evt.slug,
+            name: evt.title,
+            description: evt.description,
+            suburb: evt.suburb,
+            suburb_id: suburbId,
+            event_category_id: cat?.id ?? null,
+            venue_name: evt.venue,
+            venue_address: evt.address,
+            start_at: evt.starts_at,
+            end_at: evt.ends_at,
+            organiser_name: evt.organizer,
+            entered_by: actorLabel,
+            source: evt.source_url,
+            tags: evt.tags ?? [],
+            website_url: evt.ticket_url ?? evt.source_url,
+            ticket_price_info: evt.is_free ? "Free" : evt.ticket_price != null ? `AUD ${evt.ticket_price}` : null,
+            how_to_book: evt.booking_info ?? evt.ticket_url,
+            image_url: effectiveImageUrl,
+            members_only: false,
+            status: "published",
+            published_at: nowIso
+          },
+          { onConflict: "slug" }
+        )
+        .select("id, slug, published_at")
+        .single();
+      if (error) throw new Error(error.message);
+
+      const publishedUrl = `https://www.neighbourhoodvoice.com.au/events/${saved.slug}`;
+      const { data: updated } = await sb
+        .from("events")
+        .update({
+          is_published: true,
+          published_url: publishedUrl,
+          published_at: saved.published_at ?? nowIso,
+          external_record_id: saved.id,
+          last_publish_error: null,
+          updated_by: actorLabel
+        })
+        .eq("id", id)
+        .select("*")
+        .single();
+      return (await attachSignedUrls([updated as CanonicalRow]))[0]!;
+    }
+
+    const biz = record as CanonicalBusinessRow;
+    const catSlug = NV_BIZ_CAT_MAP[biz.business_category] ?? biz.business_category;
+    let { data: cat } = await nv.from("business_categories").select("id").eq("slug", catSlug).maybeSingle();
+    if (!cat) {
+      const { data: fallback } = await nv.from("business_categories").select("id").limit(1).maybeSingle();
+      cat = fallback;
+    }
+    if (!cat) throw new Error("No business_categories found in Neighbourhood Voice database.");
+
+    let suburbId: string | null = null;
+    if (biz.suburb) {
+      const { data: sub } = await nv.from("suburbs").select("id").ilike("name", biz.suburb).maybeSingle();
+      suburbId = sub?.id ?? null;
+    }
+
+    const { data: saved, error } = await nv
+      .from("businesses")
+      .upsert(
+        {
+          slug: biz.slug,
+          business_name: biz.business_name,
+          business_category_id: cat.id,
+          suburb_id: suburbId,
+          contact_name: biz.contact_name,
+          mobile: biz.phone,
+          email: biz.email,
+          website_url: biz.website_url,
+          facebook_url: biz.facebook_url,
+          instagram_url: biz.instagram_url,
+          linkedin_url: biz.linkedin_url,
+          address_line_1: biz.address,
+          description: biz.description,
+          cover_image_url: effectiveImageUrl,
+          tags: biz.tags ?? [],
+          members_only: false,
+          status: "published"
+        },
+        { onConflict: "slug" }
+      )
+      .select("id, slug")
+      .single();
+    if (error) throw new Error(error.message);
+
+    const publishedUrl = `https://www.neighbourhoodvoice.com.au/business/${saved.slug}`;
+    const { data: updated } = await sb
+      .from("businesses")
+      .update({
+        is_published: true,
+        published_url: publishedUrl,
+        published_at: nowIso,
+        external_record_id: saved.id,
+        last_publish_error: null,
+        updated_by: actorLabel
+      })
+      .eq("id", id)
+      .select("*")
+      .single();
+    return (await attachSignedUrls([updated as CanonicalRow]))[0]!;
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : "Publication failed.";
+    await sb
+      .from(tableName(type))
+      .update({ last_publish_error: msg, updated_by: actorLabel })
+      .eq("id", id);
+    throw new AppError("NV_PUBLISH_ERROR", msg, 502);
+  }
+}
+
+export async function recordExternalPublicationOutcome(
+  type: CanonicalContentType,
+  id: string,
+  outcome: {
+    success: boolean;
+    published_url?: string | null;
+    external_record_id?: string | null;
+    published_at?: string | null;
+    error_message?: string | null;
+  },
+  actorLabel: string
+): Promise<CanonicalRow> {
+  await getCanonicalRecord(type, id);
+  const sb = getSupabaseAdmin();
+  const patch: Record<string, unknown> = { updated_by: actorLabel };
+
+  if (outcome.success) {
+    if (!outcome.published_url) {
+      throw new ValidationError("published_url is required when reporting successful publication.");
+    }
+    patch.is_published = true;
+    patch.published_url = validateExternalHttpUrl(outcome.published_url, "published_url");
+    patch.published_at = outcome.published_at ?? new Date().toISOString();
+    patch.external_record_id = outcome.external_record_id ?? null;
+    patch.last_publish_error = null;
+  } else {
+    // Never mark is_published = true on failure
+    patch.last_publish_error = outcome.error_message ?? "Publication failed.";
+  }
+
+  const { data, error } = await sb.from(tableName(type)).update(patch).eq("id", id).select("*").single();
+  if (error) throw new AppError("DB_UPDATE_ERROR", error.message, 500);
+  return (await attachSignedUrls([data as CanonicalRow]))[0]!;
+}
