@@ -6,7 +6,8 @@ import { useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { AgGridReact } from "ag-grid-react";
 import { AllCommunityModule, ColDef, ICellRendererParams, ModuleRegistry } from "ag-grid-community";
-import { AlertTriangle, CheckCircle2, FolderArchive, RefreshCw, Search, Trash2, X } from "lucide-react";
+import { AlertTriangle, CheckCircle2, ChevronRight, Filter, FolderArchive, RefreshCw, Search, Trash2, X } from "lucide-react";
+import { GridPagination } from "@/components/shared/grid-pagination";
 import { useThemeStore } from "@/components/providers/app-providers";
 import {
   CHANNEL_STATUS_LABELS,
@@ -190,21 +191,68 @@ export function Stage2PreparationWorkspace() {
     }
   }
 
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(25);
+
   const colDefs = useMemo<ColDef<Stage2Row>[]>(() => {
     return [
       {
-        headerName: type === "business" ? "Business Name" : "Title",
-        minWidth: 230,
-        flex: 1.5,
+        headerName: type === "business" ? "Business" : "Record",
+        minWidth: 250,
+        flex: 1.8,
         valueGetter: (p) => (type === "business" ? p.data?.business_name : p.data?.title),
         cellRenderer: (p: ICellRendererParams<Stage2Row>) => {
           const r = p.data;
           if (!r) return null;
-          const label = type === "business" ? r.business_name : r.title;
+          const label = (type === "business" ? r.business_name : r.title) ?? "Untitled";
+          const sub = [r.suburb, r.batch_name].filter(Boolean).join(" • ");
+          const src = r.permanent_image_url || r.image_url || "";
+          const initial = label.slice(0, 1).toUpperCase();
           return (
-            <button type="button" onClick={() => openInspector(r)} className="text-left font-medium text-foreground hover:text-primary truncate w-full">
-              {label}
+            <button type="button" onClick={() => openInspector(r)} className="group flex w-full items-center gap-3 py-1 text-left">
+              {src ? (
+                <img
+                  src={src}
+                  alt=""
+                  className="h-9 w-9 shrink-0 rounded-full object-cover outline outline-1 -outline-offset-1 outline-black/10 dark:outline-white/10"
+                  loading="lazy"
+                />
+              ) : (
+                <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-brandSoft text-xs font-bold text-brandSoft-foreground">
+                  {initial}
+                </span>
+              )}
+              <div className="min-w-0 flex-1">
+                <div className="truncate text-[13px] font-semibold text-foreground transition-colors group-hover:text-primary">
+                  {label}
+                </div>
+                {sub && <div className="truncate text-[11px] text-muted-foreground">{sub}</div>}
+              </div>
             </button>
+          );
+        }
+      },
+      {
+        headerName: "Readiness",
+        width: 170,
+        cellRenderer: (p: ICellRendererParams<Stage2Row>) => {
+          const r = p.data;
+          if (!r) return null;
+          const issues = r.readiness.issues.length;
+          const pct = issues === 0 ? 100 : Math.max(20, 100 - issues * 20);
+          const barColor = issues === 0 ? "bg-emerald-500" : issues <= 2 ? "bg-amber-500" : "bg-rose-600";
+          return (
+            <div className="w-full py-1">
+              <div className="flex items-center gap-2">
+                <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-muted">
+                  <div className={`h-full rounded-full ${barColor}`} style={{ width: `${pct}%` }} />
+                </div>
+                <span className="text-[11px] font-medium text-muted-foreground tabular-nums">{pct}%</span>
+              </div>
+              <div className="mt-0.5 truncate text-[11px] text-muted-foreground">
+                {issues === 0 ? "Ready for commit" : `${issues} ${issues === 1 ? "issue" : "issues"} remaining`}
+              </div>
+            </div>
           );
         }
       },
@@ -243,61 +291,53 @@ export function Stage2PreparationWorkspace() {
         }
       },
       {
-        headerName: "Channels (W / FB / IG / E)",
-        width: 210,
+        headerName: "Website",
+        width: 120,
         cellRenderer: (p: ICellRendererParams<Stage2Row>) => {
-          const r = p.data;
-          if (!r) return null;
-          const pills: Array<[string, ChannelStatus]> = [
-            ["W", r.website_status],
-            ["FB", r.facebook_status],
-            ["IG", r.instagram_status],
-            ["E", r.email_status]
-          ];
+          const st = p.data?.website_status ?? "pending";
           return (
-            <div className="flex items-center gap-1">
-              {pills.map(([lbl, st]) => (
-                <span
-                  key={lbl}
-                  title={`${lbl}: ${CHANNEL_STATUS_LABELS[st]}`}
-                  className={`rounded px-1.5 py-0.5 text-[10px] font-semibold border ${
-                    st === "ready" || st === "published"
-                      ? "bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/60 dark:text-emerald-300"
-                      : st === "pending"
-                        ? "bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-950/60 dark:text-amber-300"
-                        : "bg-muted text-muted-foreground border-transparent"
-                  }`}
-                >
-                  {lbl}
-                </span>
-              ))}
-            </div>
+            <span
+              className={`rounded-full px-2.5 py-0.5 text-[11px] font-medium border ${
+                st === "ready" || st === "published"
+                  ? "bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/60 dark:text-emerald-300"
+                  : st === "pending"
+                    ? "bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-950/60 dark:text-amber-300"
+                    : "bg-muted text-muted-foreground border-transparent"
+              }`}
+            >
+              {CHANNEL_STATUS_LABELS[st]}
+            </span>
           );
         }
       },
       {
         headerName: "Issues",
-        width: 90,
+        width: 105,
         cellRenderer: (p: ICellRendererParams<Stage2Row>) => {
           const count = p.data?.readiness.issues.length ?? 0;
           return count === 0 ? (
-            <span className="text-xs text-emerald-700 dark:text-emerald-400">None</span>
+            <span className="inline-flex items-center rounded-full border border-emerald-200/80 bg-emerald-50 px-2.5 py-0.5 text-[11px] font-medium text-emerald-700 dark:border-emerald-800/60 dark:bg-emerald-950/60 dark:text-emerald-300">
+              Healthy
+            </span>
           ) : (
-            <span className="text-xs font-medium text-rose-600 dark:text-rose-400 tabular-nums">{count}</span>
+            <span className="inline-flex items-center rounded-full border border-rose-200/80 bg-rose-50 px-2.5 py-0.5 text-[11px] font-medium text-rose-700 tabular-nums dark:border-rose-800/60 dark:bg-rose-950/60 dark:text-rose-300">
+              {count} {count === 1 ? "issue" : "issues"}
+            </span>
           );
         }
       },
       {
-        headerName: "Actions",
-        width: 100,
+        headerName: "Action",
+        width: 122,
         pinned: "right",
         cellRenderer: (p: ICellRendererParams<Stage2Row>) => (
           <button
             type="button"
             onClick={() => p.data && openInspector(p.data)}
-            className="rounded-md border bg-card px-2.5 py-1 text-xs font-medium hover:bg-muted"
+            className="inline-flex items-center gap-1 rounded-xl border border-primary/40 bg-card px-3 py-1.5 text-xs font-semibold text-primary transition-colors hover:bg-primary/5"
           >
-            Prepare
+            <span>Prepare</span>
+            <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
           </button>
         )
       }
@@ -310,7 +350,7 @@ export function Stage2PreparationWorkspace() {
         <div>
           <h1 className="text-2xl font-semibold tracking-tight">Stage 2: Content Preparation</h1>
           <p className="text-sm text-muted-foreground mt-0.5">
-            Review approved content, prepare drafts &amp; permanent Cloudinary images, commit final versions, and set 4-channel readiness.
+            Review approved content, prepare drafts &amp; permanent Cloudinary images, commit final versions, and set website readiness.
           </p>
         </div>
         <button
@@ -356,45 +396,8 @@ export function Stage2PreparationWorkspace() {
         </div>
       </div>
 
-      {/* Filters */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-        <div className="relative">
-          <Search className="h-3.5 w-3.5 absolute left-3 top-2.5 text-muted-foreground" />
-          <input
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder={`Search approved ${type}s...`}
-            className="h-9 w-full rounded-md border bg-card pl-8 pr-3 text-xs"
-          />
-        </div>
-        <select
-          value={prepFilter}
-          onChange={(e) => setPrepFilter(e.target.value)}
-          className="h-9 rounded-md border bg-card px-3 text-xs"
-          aria-label="Filter by preparation status"
-        >
-          <option value="">All preparation statuses</option>
-          {Object.entries(PREPARATION_STATUS_LABELS).map(([k, lbl]) => (
-            <option key={k} value={k}>{lbl}</option>
-          ))}
-        </select>
-        <select
-          value={batchFilter}
-          onChange={(e) => setBatchFilter(e.target.value)}
-          className="h-9 rounded-md border bg-card px-3 text-xs"
-          aria-label="Filter by batch"
-        >
-          <option value="">All batches</option>
-          {(batchData?.batches ?? []).map((b) => (
-            <option key={`${b.batch_id}-${b.content_type}`} value={b.batch_id}>
-              {b.batch_name || b.batch_id.slice(0, 8)} ({b.ready}/{b.total_approved} ready)
-            </option>
-          ))}
-        </select>
-      </div>
-
       {banner && (
-        <div className="rounded-lg border bg-card px-4 py-2.5 text-xs flex items-center justify-between">
+        <div className="rounded-xl border bg-card px-4 py-2.5 text-xs flex items-center justify-between shadow-sm">
           <span>{banner}</span>
           <button type="button" onClick={() => setBanner(null)} aria-label="Dismiss">
             <X className="h-3.5 w-3.5" />
@@ -402,131 +405,205 @@ export function Stage2PreparationWorkspace() {
         </div>
       )}
 
-      {/* AG Grid */}
-      <div
-        className={`${dark ? "ag-theme-quartz-dark" : "ag-theme-quartz"} w-full rounded-lg border shadow-sm overflow-hidden`}
-        style={{ height: "calc(100vh - 340px)", minHeight: 420 }}
-      >
-        {isLoading ? (
-          <div className="p-8 text-center text-sm text-muted-foreground">Loading approved records...</div>
-        ) : (
-          <AgGridReact<Stage2Row>
-            theme="legacy"
-            rowData={data?.items ?? []}
-            columnDefs={colDefs}
-            rowHeight={48}
-            headerHeight={42}
-            defaultColDef={{ sortable: true, resizable: true }}
-            getRowId={(p) => p.data.id}
-            overlayNoRowsTemplate="<span>No approved records awaiting preparation.</span>"
-          />
-        )}
+      {/* Unified Card: Toolbar + AG Grid + Numbered Pagination */}
+      <div className="overflow-hidden rounded-2xl border bg-card shadow-sm">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border/60 px-4 py-3 sm:px-5">
+          <div className="relative min-w-[220px] flex-1 max-w-sm">
+            <Search className="h-4 w-4 absolute left-3 top-2.5 text-muted-foreground" />
+            <input
+              value={search}
+              onChange={(e) => {
+                setSearch(e.target.value);
+                setPage(1);
+              }}
+              placeholder={`Search approved ${type}s...`}
+              className="h-9 w-full rounded-xl border bg-background/60 pl-9 pr-3 text-xs placeholder:text-muted-foreground focus:border-primary focus:outline-none"
+            />
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="inline-flex items-center gap-1.5 rounded-xl border bg-background/60 px-2.5 text-xs text-muted-foreground">
+              <Filter className="h-3.5 w-3.5" aria-hidden="true" />
+              <select
+                value={prepFilter}
+                onChange={(e) => {
+                  setPrepFilter(e.target.value);
+                  setPage(1);
+                }}
+                className="h-8 bg-transparent pr-1 text-xs font-medium text-foreground focus:outline-none"
+                aria-label="Filter by preparation status"
+              >
+                <option value="">All preparation statuses</option>
+                {Object.entries(PREPARATION_STATUS_LABELS).map(([k, lbl]) => (
+                  <option key={k} value={k}>{lbl}</option>
+                ))}
+              </select>
+            </div>
+            <select
+              value={batchFilter}
+              onChange={(e) => {
+                setBatchFilter(e.target.value);
+                setPage(1);
+              }}
+              className="h-9 rounded-xl border bg-background/60 px-3 text-xs font-medium text-foreground focus:outline-none"
+              aria-label="Filter by batch"
+            >
+              <option value="">All batches</option>
+              {(batchData?.batches ?? []).map((b) => (
+                <option key={`${b.batch_id}-${b.content_type}`} value={b.batch_id}>
+                  {b.batch_name || b.batch_id.slice(0, 8)} ({b.ready}/{b.total_approved} ready)
+                </option>
+              ))}
+            </select>
+          </div>
+        </div>
+
+        <div
+          className={`${dark ? "ag-theme-quartz-dark" : "ag-theme-quartz"} nv-data-grid w-full overflow-hidden`}
+          style={{ height: "calc(100dvh - 380px)", minHeight: 400 }}
+        >
+          {isLoading ? (
+            <div className="p-8 text-center text-sm text-muted-foreground">Loading approved records...</div>
+          ) : (
+            <AgGridReact<Stage2Row>
+              theme="legacy"
+              rowData={(data?.items ?? []).slice((page - 1) * pageSize, page * pageSize)}
+              columnDefs={colDefs}
+              rowHeight={68}
+              headerHeight={46}
+              defaultColDef={{ sortable: true, resizable: true }}
+              getRowId={(p) => p.data.id}
+              overlayNoRowsTemplate="<span>No approved records awaiting preparation.</span>"
+            />
+          )}
+        </div>
+
+        <GridPagination
+          page={page}
+          pageSize={pageSize}
+          total={(data?.items ?? []).length}
+          onPageChange={setPage}
+          onPageSizeChange={(nextSize) => {
+            setPageSize(nextSize);
+            setPage(1);
+          }}
+        />
       </div>
 
-      {/* Stage 2 Preparation Drawer */}
+      {/* Stage 2 Preparation Modal */}
       {activeRow && (
         <div
-          className="fixed inset-0 z-50 flex justify-end bg-black/45 backdrop-blur-[1px]"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4 backdrop-blur-sm sm:p-6"
           onClick={(e) => e.target === e.currentTarget && setActiveRow(null)}
         >
-          <div className="w-full max-w-xl bg-card h-full overflow-y-auto overscroll-contain p-6 space-y-5 border-l shadow-2xl text-xs">
-            <div className="flex items-start justify-between border-b pb-3.5">
-              <div>
-                <h2 className="text-base font-semibold">{type === "business" ? activeRow.business_name : activeRow.title}</h2>
-                <p className="text-muted-foreground mt-0.5">
-                  Version v{activeRow.preparation_version} • {PREPARATION_STATUS_LABELS[activeRow.preparation_status]}
-                </p>
-              </div>
-              <button type="button" onClick={() => setActiveRow(null)} aria-label="Close drawer" className="p-1 rounded hover:bg-muted">
-                <X className="h-4 w-4" />
+          <div className="relative flex max-h-[92dvh] w-full max-w-3xl flex-col overflow-hidden rounded-3xl border bg-card shadow-2xl">
+            <div className="relative flex shrink-0 flex-col items-center border-b px-14 py-5 text-center sm:py-6">
+              <h2 className="break-words text-xl font-bold tracking-tight text-foreground sm:text-2xl">
+                {type === "business" ? activeRow.business_name : activeRow.title}
+              </h2>
+              <p className="mt-1 text-xs text-muted-foreground">
+                Version v{activeRow.preparation_version} • {PREPARATION_STATUS_LABELS[activeRow.preparation_status]}
+              </p>
+              <button
+                type="button"
+                onClick={() => setActiveRow(null)}
+                aria-label="Close modal"
+                className="absolute right-4 top-4 rounded-xl p-2 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground sm:right-5 sm:top-5"
+              >
+                <X className="h-5 w-5" />
               </button>
             </div>
 
-            {activeRow.readiness.issues.length > 0 && (
-              <div className="rounded-lg border border-amber-300 bg-amber-50/70 dark:bg-amber-950/30 p-3 space-y-1">
-                <p className="font-semibold text-amber-900 dark:text-amber-300">Readiness Checks</p>
-                <ul className="list-disc pl-4 space-y-0.5 text-amber-800 dark:text-amber-200">
-                  {activeRow.readiness.issues.map((iss) => (
-                    <li key={iss}>{iss}</li>
-                  ))}
-                </ul>
-              </div>
-            )}
-
-            {type !== "offer" && (
-              <ImageUploader
-                type={type}
-                recordId={activeRow.id}
-                imagePath={activeRow.image_path}
-                storedImageUrl={activeRow.permanent_image_url}
-                externalImageUrl={activeRow.image_url}
-                onUpdated={() => {
-                  refreshAll();
-                }}
-              />
-            )}
-
-            <div className="space-y-3">
-              <label className="block space-y-1">
-                <span className="font-medium">Draft {type === "business" ? "Business Name" : "Title"}</span>
-                <input
-                  value={draftTitle}
-                  onChange={(e) => setDraftTitle(e.target.value)}
-                  className="w-full rounded-md border bg-background px-3 py-2 text-sm"
-                />
-              </label>
-
-              <label className="block space-y-1">
-                <span className="font-medium">Draft Description</span>
-                <textarea
-                  rows={4}
-                  value={draftDesc}
-                  onChange={(e) => setDraftDesc(e.target.value)}
-                  className="w-full rounded-md border bg-background px-3 py-2 text-sm"
-                />
-              </label>
-
-              {activeRow.original_snapshot && (
-                <div className="rounded-md border bg-muted/30 p-3 space-y-1">
-                  <span className="font-medium text-muted-foreground">Original Approved Description</span>
-                  <p className="text-foreground/80 whitespace-pre-wrap">
-                    {(activeRow.original_snapshot.description as string | undefined) || "—"}
-                  </p>
+            <div className="flex-1 space-y-6 overflow-y-auto overscroll-contain p-6 sm:p-8">
+              {activeRow.readiness.issues.length > 0 && (
+                <div className="space-y-2 rounded-2xl border border-amber-300 bg-amber-50/70 p-4 text-sm dark:bg-amber-950/30">
+                  <p className="font-semibold text-amber-900 dark:text-amber-300">Readiness Checks</p>
+                  <ul className="list-disc space-y-1 pl-5 text-xs text-amber-800 dark:text-amber-200">
+                    {activeRow.readiness.issues.map((iss) => (
+                      <li key={iss}>{iss}</li>
+                    ))}
+                  </ul>
                 </div>
               )}
 
-              <label className="block space-y-1">
-                <span className="font-medium">Preparation Notes</span>
-                <textarea
-                  rows={2}
-                  value={draftNotes}
-                  onChange={(e) => setDraftNotes(e.target.value)}
-                  className="w-full rounded-md border bg-background px-3 py-2 text-sm"
+              {type !== "offer" && (
+                <ImageUploader
+                  type={type}
+                  recordId={activeRow.id}
+                  imagePath={activeRow.image_path}
+                  storedImageUrl={activeRow.permanent_image_url}
+                  externalImageUrl={activeRow.image_url}
+                  onUpdated={() => {
+                    refreshAll();
+                  }}
                 />
-              </label>
+              )}
 
-              <div className="space-y-2 pt-2 border-t">
-                <p className="font-semibold">4-Channel Readiness (Stage 2 Never Auto-Publishes)</p>
-                <div className="grid grid-cols-2 gap-2.5">
-                  {(["website", "facebook", "instagram", "email"] as const).map((ch) => (
-                    <label key={ch} className="block space-y-1">
-                      <span className="capitalize font-medium">{ch}</span>
-                      <select
-                        value={channels[ch]}
-                        onChange={(e) => setChannels({ ...channels, [ch]: e.target.value as ChannelStatus })}
-                        className="w-full rounded-md border bg-background px-2.5 py-1.5 text-xs"
-                      >
-                        <option value="not_selected">Not Selected</option>
-                        <option value="pending">Pending</option>
-                        <option value="ready">Ready</option>
-                      </select>
-                    </label>
-                  ))}
-                </div>
-              </div>
+              <section className="space-y-5">
+                <h3 className="text-xs font-semibold uppercase tracking-[0.12em] text-muted-foreground">
+                  Content Draft
+                </h3>
+                <label className="block space-y-2">
+                  <span className="text-sm font-semibold text-foreground">
+                    Draft {type === "business" ? "Business Name" : "Title"}
+                  </span>
+                  <input
+                    value={draftTitle}
+                    onChange={(e) => setDraftTitle(e.target.value)}
+                    className="h-11 w-full rounded-xl border bg-background px-4 text-sm transition-colors focus:border-primary focus:outline-none"
+                  />
+                </label>
+
+                <label className="block space-y-2">
+                  <span className="text-sm font-semibold text-foreground">Draft Description</span>
+                  <textarea
+                    rows={4}
+                    value={draftDesc}
+                    onChange={(e) => setDraftDesc(e.target.value)}
+                    className="w-full rounded-xl border bg-background px-4 py-3 text-sm leading-relaxed transition-colors focus:border-primary focus:outline-none"
+                  />
+                </label>
+
+                {activeRow.original_snapshot && (
+                  <div className="space-y-1.5 rounded-xl border bg-background/70 p-4 text-xs">
+                    <span className="font-semibold text-muted-foreground">Original Approved Description</span>
+                    <p className="whitespace-pre-wrap leading-relaxed text-foreground/85">
+                      {(activeRow.original_snapshot.description as string | undefined) || "—"}
+                    </p>
+                  </div>
+                )}
+
+                <label className="block space-y-2">
+                  <span className="text-sm font-semibold text-foreground">Preparation Notes</span>
+                  <textarea
+                    rows={3}
+                    value={draftNotes}
+                    onChange={(e) => setDraftNotes(e.target.value)}
+                    className="w-full rounded-xl border bg-background px-4 py-3 text-sm leading-relaxed transition-colors focus:border-primary focus:outline-none"
+                  />
+                </label>
+              </section>
+
+              <section className="space-y-3 border-t border-border/60 pt-6">
+                <h3 className="text-xs font-semibold uppercase tracking-[0.12em] text-muted-foreground">
+                  Website Readiness (Stage 2 Never Auto-Publishes)
+                </h3>
+                <label className="block space-y-2">
+                  <span className="text-sm font-semibold text-foreground">Website</span>
+                  <select
+                    value={channels.website}
+                    onChange={(e) => setChannels({ ...channels, website: e.target.value as ChannelStatus })}
+                    className="h-11 w-full rounded-xl border bg-background px-4 text-sm transition-colors focus:border-primary focus:outline-none"
+                  >
+                    <option value="not_selected">Not Selected</option>
+                    <option value="pending">Pending</option>
+                    <option value="ready">Ready</option>
+                  </select>
+                </label>
+              </section>
             </div>
 
-            <div className="flex flex-wrap gap-2 pt-3 border-t">
+            <div className="flex shrink-0 flex-wrap items-center justify-end gap-3 border-t bg-card px-6 py-4 sm:px-8">
               <button
                 type="button"
                 disabled={busy}
@@ -546,10 +623,27 @@ export function Stage2PreparationWorkspace() {
                     "Saved Stage 2 draft."
                   )
                 }
-                className="rounded-md border bg-card px-3.5 py-2 font-medium hover:bg-muted"
+                className="h-11 rounded-xl border bg-card px-6 text-sm font-semibold transition-colors hover:bg-muted disabled:opacity-50"
               >
                 Save Draft
               </button>
+
+              {activeRow.preparation_status === "ready" && (
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() =>
+                    runStage2Action(
+                      { action: "reopen", type, id: activeRow.id, reason: "Reopened for revision" },
+                      "Reopened for revision."
+                    )
+                  }
+                  className="inline-flex h-11 items-center gap-1.5 rounded-xl border px-5 text-sm font-semibold transition-colors hover:bg-muted disabled:opacity-50"
+                >
+                  <RefreshCw className="h-4 w-4" />
+                  <span>Reopen</span>
+                </button>
+              )}
 
               <button
                 type="button"
@@ -567,27 +661,10 @@ export function Stage2PreparationWorkspace() {
                     "Committed final prepared content."
                   )
                 }
-                className="rounded-md bg-primary px-4 py-2 font-medium text-primary-foreground shadow-sm hover:opacity-90"
+                className="h-11 rounded-xl bg-primary px-6 text-sm font-semibold text-primary-foreground shadow-sm transition-opacity hover:opacity-90 disabled:opacity-50"
               >
                 Commit Ready
               </button>
-
-              {activeRow.preparation_status === "ready" && (
-                <button
-                  type="button"
-                  disabled={busy}
-                  onClick={() =>
-                    runStage2Action(
-                      { action: "reopen", type, id: activeRow.id, reason: "Reopened for revision" },
-                      "Reopened for revision."
-                    )
-                  }
-                  className="inline-flex items-center gap-1 rounded-md border px-3 py-2 font-medium hover:bg-muted"
-                >
-                  <RefreshCw className="h-3.5 w-3.5" />
-                  <span>Reopen</span>
-                </button>
-              )}
             </div>
           </div>
         </div>

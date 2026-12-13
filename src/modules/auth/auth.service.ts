@@ -1,10 +1,11 @@
-import { cookies, headers } from "next/headers";
+import { getSupabaseUserClient } from "@/lib/database/supabase-user";
+import { getSupabaseAdmin } from "@/lib/database/supabase-server";
 import { getOpsStore } from "@/lib/database/store";
 import { ROLE_PERMISSION_MAP } from "@/lib/database/seed-data";
 import { UnauthorizedError } from "@/lib/errors";
 import { hashAgentSecret } from "@/lib/security/crypto";
 import { checkRateLimit } from "@/lib/security/rate-limit";
-import { AuthenticatedActor, ProfileRecord } from "@/types/domain";
+import { AuthenticatedActor, RoleName } from "@/types/domain";
 
 /**
  * Authenticates an external AI agent using Bearer machine credentials.
@@ -68,61 +69,22 @@ export async function authenticateAgentFromRequest(request: Request): Promise<Ex
   return authenticateAgentBearerHeader(request.headers.get("authorization"));
 }
 
-/**
- * Resolves the active human operator session for the Operations Dashboard and /api/ops/* routes.
- * In production, resolves via Supabase Auth; in local dev mode (when Supabase is not configured),
- * supports the active dev operator selector cookie (`nv_dev_operator_id`) defaulting to Dev Admin.
- */
-export async function getActiveHumanOperator(request?: Request): Promise<Extract<AuthenticatedActor, { type: "human" }>> {
-  const store = getOpsStore();
-  let profile: ProfileRecord | undefined;
+/** Resolves a verified Supabase Auth user to a persistent operator profile. */
+export async function getActiveHumanOperator(_request?: Request): Promise<Extract<AuthenticatedActor, { type: "human" }>> {
+  const client = await getSupabaseUserClient();
+  const { data: { user }, error } = await client.auth.getUser();
+  if (error || !user) throw new UnauthorizedError("UNAUTHENTICATED", "Sign in to access operations.");
 
-  if (request) {
-    const headerId = request.headers.get("x-operator-id");
-    if (headerId) {
-      profile = store.state.profiles.find((p) => p.id === headerId && p.status === "active");
-    }
+  const { data: profile, error: profileError } = await getSupabaseAdmin()
+    .from("profiles")
+    .select("id, full_name, email, status, roles(name)")
+    .eq("auth_user_id", user.id)
+    .maybeSingle();
+  if (profileError || !profile || profile.status !== "active") {
+    throw new UnauthorizedError("OPERATOR_PROFILE_REQUIRED", "This account needs an active operator profile.");
   }
-
-  if (!profile) {
-    try {
-      const cookieStore = await cookies();
-      const devOperatorId = cookieStore.get("nv_dev_operator_id")?.value;
-      if (devOperatorId) {
-        profile = store.state.profiles.find((p) => p.id === devOperatorId && p.status === "active");
-      }
-    } catch {
-      // Outside Next.js request context (e.g., unit tests)
-    }
-  }
-
-  if (!profile) {
-    try {
-      const hdrs = await headers();
-      const devId = hdrs.get("x-operator-id");
-      if (devId) {
-        profile = store.state.profiles.find((p) => p.id === devId && p.status === "active");
-      }
-    } catch {
-      // Ignore outside request context
-    }
-  }
-
-  if (!profile) {
-    const fallbackEmail = process.env.DEV_ADMIN_BYPASS_EMAIL || "admin@neighbourhoodvoice.local";
-    profile = store.state.profiles.find((p) => p.email === fallbackEmail && p.status === "active") ?? store.state.profiles[0];
-  }
-
-  if (!profile || profile.status !== "active") {
-    throw new UnauthorizedError("UNAUTHENTICATED", "No active human operator session.");
-  }
-
-  return {
-    type: "human",
-    id: profile.id,
-    email: profile.email,
-    name: profile.full_name,
-    role: profile.role_name,
-    permissions: ROLE_PERMISSION_MAP[profile.role_name]
-  };
+  const joinedRole = profile.roles as unknown as { name: RoleName } | null;
+  const role = joinedRole?.name;
+  if (!role || !ROLE_PERMISSION_MAP[role]) throw new UnauthorizedError("INVALID_OPERATOR_ROLE", "Operator role is unavailable.");
+  return { type: "human", id: profile.id, email: profile.email, name: profile.full_name, role, permissions: ROLE_PERMISSION_MAP[role] };
 }

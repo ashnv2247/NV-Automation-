@@ -4,26 +4,31 @@
 
 @layer base {
   :root {
-    --background: 210 25% 98%;
-    --foreground: 222 47% 11%;
+    --background: 60 8% 97%;
+    --foreground: 48 6% 14%;
     --card: 0 0% 100%;
-    --card-foreground: 222 47% 11%;
+    --card-foreground: 48 6% 14%;
     --popover: 0 0% 100%;
-    --popover-foreground: 222 47% 11%;
-    --primary: 221 83% 53%;
-    --primary-foreground: 210 40% 98%;
-    --secondary: 210 30% 95%;
-    --secondary-foreground: 222 47% 11%;
-    --muted: 210 30% 95%;
-    --muted-foreground: 215 16% 45%;
-    --accent: 210 30% 95%;
-    --accent-foreground: 222 47% 11%;
+    --popover-foreground: 48 6% 14%;
+    --primary: 13 86% 61%;
+    --primary-foreground: 0 0% 100%;
+    --secondary: 50 9% 93%;
+    --secondary-foreground: 48 6% 14%;
+    --muted: 45 10% 95%;
+    --muted-foreground: 45 5% 43%;
+    --accent: 44 12% 94%;
+    --accent-foreground: 48 6% 14%;
     --destructive: 0 76% 52%;
     --destructive-foreground: 210 40% 98%;
-    --border: 214 26% 89%;
-    --input: 214 26% 86%;
-    --ring: 221 83% 53%;
-    --radius: 0.5rem;
+    --border: 45 10% 88%;
+    --input: 45 10% 84%;
+    --ring: 13 86% 61%;
+    --canvas: 60 4% 93%;
+    --ink: 60 5% 14%;
+    --ink-foreground: 0 0% 100%;
+    --brand-soft: 13 86% 96%;
+    --brand-soft-foreground: 13 60% 42%;
+    --radius: 0.875rem;
   }
 
   .dark {
@@ -33,8 +38,8 @@
     --card-foreground: 210 40% 96%;
     --popover: 222 40% 10%;
     --popover-foreground: 210 40% 96%;
-    --primary: 217 91% 60%;
-    --primary-foreground: 222 47% 11%;
+    --primary: 13 86% 64%;
+    --primary-foreground: 0 0% 100%;
     --secondary: 217 30% 16%;
     --secondary-foreground: 210 40% 96%;
     --muted: 217 30% 16%;
@@ -45,7 +50,12 @@
     --destructive-foreground: 210 40% 98%;
     --border: 217 28% 19%;
     --input: 217 28% 22%;
-    --ring: 217 91% 60%;
+    --ring: 13 86% 64%;
+    --canvas: 60 8% 8%;
+    --ink: 60 5% 15%;
+    --ink-foreground: 0 0% 100%;
+    --brand-soft: 13 38% 20%;
+    --brand-soft-foreground: 13 86% 83%;
   }
 }
 
@@ -65,7 +75,7 @@
   input:focus-visible,
   select:focus-visible,
   textarea:focus-visible {
-    @apply outline-none ring-2 ring-ring ring-offset-2 ring-offset-background;
+    @apply ring-2 ring-ring ring-offset-2 ring-offset-background;
   }
 }
 
@@ -73,54 +83,111 @@
 .ag-theme-quartz {
   --ag-font-family: inherit;
   --ag-font-size: 13px;
+  --ag-grid-size: 7px;
+  --ag-cell-horizontal-padding: 16px;
+  --ag-header-height: 46px;
+  --ag-row-height: 68px;
   --ag-background-color: hsl(var(--card));
   --ag-foreground-color: hsl(var(--foreground));
-  --ag-header-background-color: hsl(var(--muted) / 0.55);
+  --ag-header-background-color: hsl(var(--muted) / 0.35);
   --ag-header-foreground-color: hsl(var(--muted-foreground));
-  --ag-border-color: hsl(var(--border));
-  --ag-row-border-color: hsl(var(--border) / 0.75);
-  --ag-row-hover-color: hsl(var(--muted) / 0.45);
-  --ag-selected-row-background-color: hsl(var(--primary) / 0.08);
-  --ag-header-cell-hover-background-color: hsl(var(--muted));
-  --ag-wrapper-border-radius: 0.5rem;
+  --ag-border-color: hsl(var(--border) / 0.6);
+  --ag-row-border-color: hsl(var(--border) / 0.45);
+  --ag-row-hover-color: hsl(var(--primary) / 0.035);
+  --ag-selected-row-background-color: hsl(var(--primary) / 0.075);
+  --ag-header-cell-hover-background-color: hsl(var(--muted) / 0.65);
+  --ag-wrapper-border-radius: 0;
+  --ag-checkbox-checked-color: hsl(var(--primary));
+  --ag-checkbox-border-radius: 5px;
 }
 
 .ag-theme-quartz-dark {
   --ag-font-family: inherit;
   --ag-font-size: 13px;
+  --ag-grid-size: 7px;
+  --ag-cell-horizontal-padding: 16px;
+  --ag-header-height: 46px;
+  --ag-row-height: 68px;
   --ag-background-color: hsl(var(--card));
   --ag-foreground-color: hsl(var(--foreground));
-  --ag-header-background-color: hsl(var(--muted) / 0.6);
+  --ag-header-background-color: hsl(var(--muted) / 0.45);
   --ag-header-foreground-color: hsl(var(--muted-foreground));
-  --ag-border-color: hsl(var(--border));
-  --ag-row-border-color: hsl(var(--border) / 0.8);
-  --ag-row-hover-color: hsl(var(--muted) / 0.5);
+  --ag-border-color: hsl(var(--border) / 0.8);
+  --ag-row-border-color: hsl(var(--border) / 0.65);
+  --ag-row-hover-color: hsl(var(--primary) / 0.1);
   --ag-selected-row-background-color: hsl(var(--primary) / 0.16);
   --ag-header-cell-hover-background-color: hsl(var(--muted));
-  --ag-wrapper-border-radius: 0.5rem;
+  --ag-wrapper-border-radius: 0;
+  --ag-checkbox-checked-color: hsl(var(--primary));
+  --ag-checkbox-border-radius: 5px;
 }
 
 .ag-theme-quartz .ag-header-cell-text,
 .ag-theme-quartz-dark .ag-header-cell-text {
-  font-size: 12px;
-  font-weight: 600;
-  letter-spacing: 0.01em;
+  font-size: 13px;
+  font-weight: 500;
+  letter-spacing: -0.005em;
+  text-transform: none;
 }
 
 .ag-theme-quartz .ag-cell,
 .ag-theme-quartz-dark .ag-cell {
   display: flex;
   align-items: center;
+  line-height: 1.4;
+}
+
+.nv-data-grid .ag-root-wrapper {
+  border: 0;
+}
+
+.nv-data-grid .ag-header {
+  border-bottom: 1px solid hsl(var(--border) / 0.7);
+}
+
+.nv-data-grid .ag-paging-panel {
+  min-height: 52px;
+  border-top: 1px solid hsl(var(--border) / 0.7);
+}
+
+.nv-empty-grid {
+  display: inline-flex;
+  align-items: center;
+  border: 1px dashed hsl(var(--border));
+  border-radius: 999px;
+  background: hsl(var(--muted) / 0.7);
+  padding: 10px 16px;
+  color: hsl(var(--muted-foreground));
+  font-size: 13px;
+  font-weight: 500;
 }
 
 .tabular-nums {
   font-variant-numeric: tabular-nums;
 }
 
-@media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after {
-    animation-duration: 0.01ms !important;
-    animation-iteration-count: 1 !important;
-    transition-duration: 0.01ms !important;
+.nv-sidebar {
+  @media (prefers-reduced-motion: no-preference) {
+    transition: width 200ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+}
+
+.nv-drawer-right {
+  @media (prefers-reduced-motion: no-preference) {
+    transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1), opacity 180ms ease-out;
+    @starting-style {
+      opacity: 0;
+      transform: translateX(24px);
+    }
+  }
+}
+
+.nv-drawer-left {
+  @media (prefers-reduced-motion: no-preference) {
+    transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1), opacity 180ms ease-out;
+    @starting-style {
+      opacity: 0;
+      transform: translateX(-24px);
+    }
   }
 }

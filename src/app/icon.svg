@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+  <defs>
+    <linearGradient id="ops-bg" x1="8" y1="6" x2="56" y2="58" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#F26849" />
+      <stop offset="100%" stop-color="#D94526" />
+    </linearGradient>
+    <linearGradient id="ops-glow" x1="16" y1="12" x2="48" y2="52" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.22" />
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0" />
+    </linearGradient>
+  </defs>
+  <rect x="4" y="4" width="56" height="56" rx="16" fill="url(#ops-bg)" />
+  <rect x="4.75" y="4.75" width="54.5" height="54.5" rx="15.25" stroke="url(#ops-glow)" stroke-width="1.5" />
+  <!-- Connected operations pipeline nodes -->
+  <path
+    d="M21 22.5H37.5C40.5376 22.5 43 24.9624 43 28V31.5M43 41.5H26.5C23.4624 41.5 21 39.0376 21 36V32.5"
+    stroke="#FFFFFF"
+    stroke-width="3.75"
+    stroke-linecap="round"
+    stroke-linejoin="round"
+  />
+  <!-- Top-left origin node -->
+  <circle cx="21" cy="22.5" r="5" fill="#FFFFFF" />
+  <!-- Bottom-right destination node -->
+  <circle cx="43" cy="41.5" r="5" fill="#FFFFFF" />
+  <!-- Center operations core pulse -->
+  <rect x="27.5" y="27.5" width="9" height="9" rx="2.75" fill="#FFFFFF" />
+  <rect x="30.25" y="30.25" width="3.5" height="3.5" rx="1" fill="#E34E2F" />
+</svg>

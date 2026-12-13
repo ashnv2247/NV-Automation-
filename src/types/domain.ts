@@ -27,7 +27,13 @@ export type PermissionKey =
   | "workflows.read"
   | "workflows.configure"
   | "audit.read"
-  | "settings.manage";
+  | "settings.manage"
+  | "leads.read" | "leads.write" | "leads.import" | "leads.convert"
+  | "contacts.read" | "contacts.write"
+  | "segments.read" | "segments.write"
+  | "templates.read" | "templates.write"
+  | "campaigns.read" | "campaigns.write" | "campaigns.mark_ready" | "campaigns.change_execution_state"
+  | "suppressions.read" | "suppressions.write";
 
 export type ContentType = "event" | "business" | "offer";
 

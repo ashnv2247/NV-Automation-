@@ -42,7 +42,10 @@ const config: Config = {
         },
         border: "hsl(var(--border))",
         input: "hsl(var(--input))",
-        ring: "hsl(var(--ring))"
+        ring: "hsl(var(--ring))",
+        canvas: "hsl(var(--canvas))",
+        ink: { DEFAULT: "hsl(var(--ink))", foreground: "hsl(var(--ink-foreground))" },
+        brandSoft: { DEFAULT: "hsl(var(--brand-soft))", foreground: "hsl(var(--brand-soft-foreground))" }
       },
       borderRadius: {
         lg: "var(--radius)",

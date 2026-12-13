@@ -124,6 +124,11 @@ Follow these steps whenever connecting to the platform for the first time:
 11. **`GET /api/v1/stage2/assets`** — Preview unused/replaced/orphaned assets and recoverable bytes.
 12. **`DELETE /api/v1/stage2/assets`** — Delete an unused asset (`{ asset_id, confirm: true }`); blocked with `ASSET_IN_USE` if referenced anywhere.
 13. **`GET / POST / PATCH /api/v1/canonical`** — Stage 1/3 canonical CRUD, bulk transitions, and external publication outcome reporting.
+14. **`GET / POST / PATCH /api/v1/outreach`** — Outreach agent operations:
+    - `GET /api/v1/outreach?mode=campaigns&status=ready` — Retrieve ready campaigns with their linked email template (`email_subject`, `html_content`, `plain_text_content`).
+    - `GET /api/v1/outreach?mode=audience&campaign_id=<uuid>` — Retrieve eligible recipients (automatically excludes suppressed/unsubscribed addresses).
+    - `GET /api/v1/outreach?mode=leads|suppressions` — List leads or active email suppressions.
+    - `PATCH /api/v1/outreach` (`action: "update_campaign_status" | "update_lead_status"`) & `POST /api/v1/outreach` (`action: "create_lead"`).
 
 ---
 

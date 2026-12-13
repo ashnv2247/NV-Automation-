@@ -1,0 +1,205 @@
+{
+  "version": 1,
+  "project": {
+    "name": "muse-ops-platform",
+    "productType": null,
+    "stack": [
+      "nextjs",
+      "react",
+      "tailwind-v3"
+    ]
+  },
+  "sources": {
+    "tokens": [
+      "src/app/globals.css"
+    ],
+    "components": [
+      "src/components/ui"
+    ],
+    "assets": [],
+    "instructions": [
+      "AGENTS.md"
+    ]
+  },
+  "design": {
+    "colorMode": "light-and-dark",
+    "colors": {
+      "--background": {
+        "value": "222 47% 7%",
+        "source": "src/app/globals.css"
+      },
+      "--foreground": {
+        "value": "210 40% 96%",
+        "source": "src/app/globals.css"
+      },
+      "--card-foreground": {
+        "value": "210 40% 96%",
+        "source": "src/app/globals.css"
+      },
+      "--popover-foreground": {
+        "value": "210 40% 96%",
+        "source": "src/app/globals.css"
+      },
+      "--primary": {
+        "value": "217 91% 60%",
+        "source": "src/app/globals.css"
+      },
+      "--primary-foreground": {
+        "value": "222 47% 11%",
+        "source": "src/app/globals.css"
+      },
+      "--secondary": {
+        "value": "217 30% 16%",
+        "source": "src/app/globals.css"
+      },
+      "--secondary-foreground": {
+        "value": "210 40% 96%",
+        "source": "src/app/globals.css"
+      },
+      "--muted": {
+        "value": "217 30% 16%",
+        "source": "src/app/globals.css"
+      },
+      "--muted-foreground": {
+        "value": "215 20% 66%",
+        "source": "src/app/globals.css"
+      },
+      "--accent": {
+        "value": "217 30% 16%",
+        "source": "src/app/globals.css"
+      },
+      "--accent-foreground": {
+        "value": "210 40% 96%",
+        "source": "src/app/globals.css"
+      },
+      "--destructive": {
+        "value": "0 63% 38%",
+        "source": "src/app/globals.css"
+      },
+      "--destructive-foreground": {
+        "value": "210 40% 98%",
+        "source": "src/app/globals.css"
+      },
+      "--border": {
+        "value": "217 28% 19%",
+        "source": "src/app/globals.css"
+      },
+      "--ring": {
+        "value": "217 91% 60%",
+        "source": "src/app/globals.css"
+      },
+      "--ag-background-color": {
+        "value": "hsl(var(--card))",
+        "source": "src/app/globals.css"
+      },
+      "--ag-foreground-color": {
+        "value": "hsl(var(--foreground))",
+        "source": "src/app/globals.css"
+      },
+      "--ag-header-background-color": {
+        "value": "hsl(var(--muted) / 0.6)",
+        "source": "src/app/globals.css"
+      },
+      "--ag-header-foreground-color": {
+        "value": "hsl(var(--muted-foreground))",
+        "source": "src/app/globals.css"
+      },
+      "--ag-border-color": {
+        "value": "hsl(var(--border))",
+        "source": "src/app/globals.css"
+      },
+      "--ag-row-border-color": {
+        "value": "hsl(var(--border) / 0.8)",
+        "source": "src/app/globals.css"
+      },
+      "--ag-row-hover-color": {
+        "value": "hsl(var(--muted) / 0.5)",
+        "source": "src/app/globals.css"
+      },
+      "--ag-selected-row-background-color": {
+        "value": "hsl(var(--primary) / 0.16)",
+        "source": "src/app/globals.css"
+      },
+      "--ag-header-cell-hover-background-color": {
+        "value": "hsl(var(--muted))",
+        "source": "src/app/globals.css"
+      },
+      "--ag-wrapper-border-radius": {
+        "value": "0.5rem",
+        "source": "src/app/globals.css"
+      }
+    },
+    "typography": {
+      "--ag-font-family": {
+        "value": "inherit",
+        "source": "src/app/globals.css"
+      },
+      "--ag-font-size": {
+        "value": "13px",
+        "source": "src/app/globals.css"
+      }
+    },
+    "spacing": {},
+    "radius": {
+      "--radius": {
+        "value": "0.5rem",
+        "source": "src/app/globals.css"
+      }
+    },
+    "shadows": {},
+    "motion": {},
+    "density": "unknown"
+  },
+  "components": {
+    "installed": [
+      "ops-grid",
+      "status-badge"
+    ],
+    "preferredPrimitives": [
+      "radix-ui"
+    ],
+    "patterns": []
+  },
+  "constraints": {
+    "must": [],
+    "avoid": []
+  },
+  "decisions": [
+    {
+      "scope": "operations shell and dashboard",
+      "choice": "Light neutral canvas, white rounded panels, compact pill navigation, narrow icon rail, coral accent, and calm AG Grid tables",
+      "reason": "User-provided dashboard reference image, adapted to Neighbourhood Voice data and actions"
+    }
+  ],
+  "evidence": [
+    {
+      "fact": "components.installed",
+      "source": "src/components/ui"
+    },
+    {
+      "fact": "design.colorMode:light-and-dark",
+      "source": "src/app/globals.css"
+    },
+    {
+      "fact": "design.tokens",
+      "source": "src/app/globals.css"
+    },
+    {
+      "fact": "project.instructions",
+      "source": "AGENTS.md"
+    },
+    {
+      "fact": "project.stack:nextjs",
+      "source": "package.json"
+    },
+    {
+      "fact": "project.stack:react",
+      "source": "package.json"
+    },
+    {
+      "fact": "project.stack:tailwind-v3",
+      "source": "package.json"
+    }
+  ],
+  "generatedAt": "2026-12-13T04:04:22.961Z"
+}

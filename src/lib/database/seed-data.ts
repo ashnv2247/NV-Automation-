@@ -46,12 +46,17 @@ export const ALL_PERMISSIONS: PermissionKey[] = [
   "workflows.read",
   "workflows.configure",
   "audit.read",
-  "settings.manage"
+  "settings.manage",
+  "leads.read", "leads.write", "leads.import", "leads.convert",
+  "contacts.read", "contacts.write", "segments.read", "segments.write",
+  "templates.read", "templates.write", "campaigns.read", "campaigns.write",
+  "campaigns.mark_ready", "campaigns.change_execution_state",
+  "suppressions.read", "suppressions.write"
 ];
 
 export const ROLE_PERMISSION_MAP: Record<RoleName, PermissionKey[]> = {
   super_admin: ALL_PERMISSIONS,
-  operations_manager: ALL_PERMISSIONS.filter((p) => p !== "settings.manage" && p !== "agents.manage"),
+  operations_manager: ALL_PERMISSIONS.filter((p) => p !== "settings.manage" && p !== "agents.manage" && p !== "suppressions.write"),
   reviewer: [
     "events.read",
     "events.review",
@@ -63,7 +68,8 @@ export const ROLE_PERMISSION_MAP: Record<RoleName, PermissionKey[]> = {
     "publications.read",
     "agents.read",
     "workflows.read",
-    "audit.read"
+    "audit.read",
+    "leads.read", "contacts.read", "segments.read", "templates.read", "campaigns.read", "suppressions.read"
   ],
   viewer: [
     "events.read",
@@ -72,7 +78,8 @@ export const ROLE_PERMISSION_MAP: Record<RoleName, PermissionKey[]> = {
     "media.read",
     "publications.read",
     "agents.read",
-    "workflows.read"
+    "workflows.read",
+    "leads.read", "contacts.read", "segments.read", "templates.read", "campaigns.read"
   ]
 };
 

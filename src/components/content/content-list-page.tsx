@@ -3,15 +3,9 @@
 import Link from "next/link";
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import {
-  flexRender,
-  getCoreRowModel,
-  getSortedRowModel,
-  SortingState,
-  useReactTable,
-  ColumnDef
-} from "@tanstack/react-table";
+import { ColDef } from "ag-grid-community";
 import { Plus, Search } from "lucide-react";
+import { OpsGrid } from "@/components/ui/ops-grid";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { ContentType } from "@/types/domain";
 
@@ -106,7 +100,6 @@ export function ContentListPage({
   const [search, setSearch] = useState("");
   const [reviewStatus, setReviewStatus] = useState("");
   const [page, setPage] = useState(1);
-  const [sorting, setSorting] = useState<SortingState>([]);
   const [createOpen, setCreateOpen] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
   const queryClient = useQueryClient();
@@ -162,72 +155,23 @@ export function ContentListPage({
     }
   });
 
-  const columns: ColumnDef<ContentRow>[] = [
-    {
-      accessorKey: "title",
-      header: "Title",
-      cell: ({ row }) => (
-        <Link href={`/${routeBase}/${row.original.item.id}`} className="font-medium text-foreground hover:text-primary hover:underline">
-          {row.original.title}
-        </Link>
-      )
-    },
-    {
-      id: "meta",
-      header: contentType === "event" ? "Type / Suburb" : contentType === "business" ? "Category / Suburb" : "Offer Type",
-      cell: ({ row }) => {
-        const rev = row.original.current_revision;
-        if (contentType === "event") {
-          return (
-            <span className="text-xs text-muted-foreground">
-              {rev?.event_data?.event_type_slug} • {rev?.event_data?.locality ?? "Online/TBD"}
-            </span>
-          );
-        }
-        if (contentType === "business") {
-          return (
-            <span className="text-xs text-muted-foreground">
-              {rev?.business_data?.category_slug} • {rev?.business_data?.locality ?? "TBD"}
-            </span>
-          );
-        }
-        return <span className="text-xs text-muted-foreground">{rev?.offer_data?.offer_type_slug}</span>;
-      }
-    },
-    {
-      id: "review_status",
-      header: "Review Status",
-      cell: ({ row }) => <StatusBadge status={row.original.item.review_status} />
-    },
-    {
-      id: "publication_status",
-      header: "Publication",
-      cell: ({ row }) =>
-        row.original.publication_status ? (
-          <StatusBadge status={row.original.publication_status} />
-        ) : (
-          <span className="text-xs text-muted-foreground">Not queued</span>
-        )
-    },
-    {
-      id: "updated_at",
-      header: "Updated",
-      cell: ({ row }) => (
-        <span className="text-xs text-muted-foreground">
-          {new Date(row.original.item.updated_at).toLocaleDateString()}
-        </span>
-      )
-    }
+  const columns: ColDef<ContentRow>[] = [
+    { headerName: "Title", field: "title", flex: 2, minWidth: 200,
+      cellRenderer: (p: { data?: ContentRow }) => p.data ? <Link href={`/${routeBase}/${p.data.item.id}`} className="font-medium text-primary hover:underline">{p.data.title}</Link> : null },
+    { headerName: contentType === "event" ? "Type / Suburb" : contentType === "business" ? "Category / Suburb" : "Offer type", minWidth: 180, flex: 1.5,
+      valueGetter: p => {
+        const revision = p.data?.current_revision;
+        if (contentType === "event") return `${revision?.event_data?.event_type_slug ?? ""} · ${revision?.event_data?.locality ?? "Online/TBD"}`;
+        if (contentType === "business") return `${revision?.business_data?.category_slug ?? ""} · ${revision?.business_data?.locality ?? "TBD"}`;
+        return revision?.offer_data?.offer_type_slug ?? "";
+      } },
+    { headerName: "Review status", minWidth: 150, valueGetter: p => p.data?.item.review_status,
+      cellRenderer: (p: { data?: ContentRow }) => p.data ? <StatusBadge status={p.data.item.review_status} /> : null },
+    { headerName: "Publication", minWidth: 150, valueGetter: p => p.data?.publication_status ?? "Not queued",
+      cellRenderer: (p: { data?: ContentRow }) => p.data?.publication_status ? <StatusBadge status={p.data.publication_status} /> : "Not queued" },
+    { headerName: "Updated", minWidth: 135, valueGetter: p => p.data?.item.updated_at,
+      valueFormatter: p => p.value ? new Date(String(p.value)).toLocaleDateString() : "" }
   ];
-
-  const table = useReactTable({
-    data: data?.items ?? [],
-    columns,
-    state: { sorting },
-    onSortingChange: setSorting,
-    getCoreRowModel: getCoreRowModel(),
-    getSortedRowModel: getSortedRowModel()
-  });
 
   function toIsoWithOffset(localDt: string): string | null {
     if (!localDt) return null;
@@ -644,41 +588,9 @@ export function ContentListPage({
         </select>
       </div>
 
-      {/* Table */}
-      <div className="rounded-lg border bg-card overflow-x-auto">
-        {isLoading ? (
-          <div className="p-8 text-center text-sm text-muted-foreground">Loading {title.toLowerCase()}...</div>
-        ) : error ? (
-          <div className="p-8 text-center text-sm text-rose-600">Error loading records.</div>
-        ) : (data?.items.length ?? 0) === 0 ? (
-          <div className="p-8 text-center text-sm text-muted-foreground">No matching records found.</div>
-        ) : (
-          <table className="w-full text-left text-sm">
-            <thead className="border-b bg-muted/40 text-xs text-muted-foreground">
-              {table.getHeaderGroups().map((hg) => (
-                <tr key={hg.id}>
-                  {hg.headers.map((header) => (
-                    <th key={header.id} className="px-4 py-3 font-medium">
-                      {flexRender(header.column.columnDef.header, header.getContext())}
-                    </th>
-                  ))}
-                </tr>
-              ))}
-            </thead>
-            <tbody className="divide-y">
-              {table.getRowModel().rows.map((row) => (
-                <tr key={row.id} className="hover:bg-muted/30">
-                  {row.getVisibleCells().map((cell) => (
-                    <td key={cell.id} className="px-4 py-3">
-                      {flexRender(cell.column.columnDef.cell, cell.getContext())}
-                    </td>
-                  ))}
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        )}
-      </div>
+      {isLoading && <p className="text-sm text-muted-foreground">Loading {title.toLowerCase()}…</p>}
+      {error && <p role="alert" className="text-sm text-destructive">{error.message}</p>}
+      <OpsGrid rows={data?.items ?? []} columns={columns} />
 
       {/* Pagination */}
       {data && data.total > data.pageSize && (

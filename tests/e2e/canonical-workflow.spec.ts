@@ -94,7 +94,7 @@ test.describe("Simplified Canonical Platform — Browser & Muse E2E", () => {
     // Open preparation drawer for the business
     await page.getByRole("button", { name: bizName }).click();
     await expect(page.getByText("Permanent Image (Cloudinary)")).toBeVisible();
-    await expect(page.getByText("4-Channel Readiness (Stage 2 Never Auto-Publishes)")).toBeVisible();
+    await expect(page.getByText("Website Readiness (Stage 2 Never Auto-Publishes)")).toBeVisible();
     await page.getByLabel("Close drawer").click();
   });
 

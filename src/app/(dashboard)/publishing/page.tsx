@@ -3,18 +3,13 @@
 import Link from "next/link";
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { ColDef } from "ag-grid-community";
 import { ExternalLink, Play, RefreshCw } from "lucide-react";
+import { OpsGrid } from "@/components/ui/ops-grid";
 import { StatusBadge } from "@/components/ui/status-badge";
 
 interface PubEntry {
-  job: {
-    id: string;
-    status: string;
-    approval_status: string;
-    operation_type: string;
-    blocked_reason: string | null;
-    updated_at: string;
-  };
+  job: { id: string; status: string; approval_status: string; operation_type: string; blocked_reason: string | null; updated_at: string };
   title: string;
   content_type: string;
   destination: string;
@@ -23,192 +18,71 @@ interface PubEntry {
 }
 
 const TABS = [
-  { key: "all", label: "All" },
-  { key: "awaiting_approval", label: "Awaiting Approval" },
-  { key: "ready", label: "Ready" },
-  { key: "in_progress", label: "In Progress" },
-  { key: "published", label: "Published" },
-  { key: "failed", label: "Failed" },
-  { key: "verification_required", label: "Needs Verification" },
-  { key: "blocked", label: "Blocked" }
+  { key: "all", label: "All" }, { key: "awaiting_approval", label: "Awaiting Approval" },
+  { key: "ready", label: "Ready" }, { key: "in_progress", label: "In Progress" },
+  { key: "published", label: "Published" }, { key: "failed", label: "Failed" },
+  { key: "verification_required", label: "Needs Verification" }, { key: "blocked", label: "Blocked" }
 ] as const;
 
 export default function PublishingPage() {
   const [tab, setTab] = useState<(typeof TABS)[number]["key"]>("all");
   const [notice, setNotice] = useState<string | null>(null);
   const queryClient = useQueryClient();
-
-  const { data, isLoading } = useQuery<{ jobs: PubEntry[] }>({
+  const { data, isLoading, error } = useQuery<{ jobs: PubEntry[] }>({
     queryKey: ["ops-publishing"],
     queryFn: async () => {
-      const res = await fetch("/api/ops/publishing");
-      const json = await res.json();
-      return json.data;
+      const response = await fetch("/api/ops/publishing");
+      const body = await response.json();
+      if (!body.success) throw new Error(body.error?.message ?? "Could not load publication jobs.");
+      return body.data;
     }
   });
-
-  const jobs = (data?.jobs ?? []).filter((entry) => {
-    const j = entry.job;
+  const jobs = (data?.jobs ?? []).filter(({ job }) => {
     if (tab === "all") return true;
-    if (tab === "awaiting_approval") return j.approval_status === "pending";
-    if (tab === "ready") return j.status === "queued" && j.approval_status !== "pending" && !j.blocked_reason;
-    if (tab === "in_progress") return j.status === "claimed" || j.status === "publishing";
-    if (tab === "published") return j.status === "published";
-    if (tab === "failed") return j.status === "failed";
-    if (tab === "verification_required") return j.status === "verification_required";
-    if (tab === "blocked") return Boolean(j.blocked_reason);
-    return true;
+    if (tab === "awaiting_approval") return job.approval_status === "pending";
+    if (tab === "ready") return job.status === "queued" && job.approval_status !== "pending" && !job.blocked_reason;
+    if (tab === "in_progress") return job.status === "claimed" || job.status === "publishing";
+    if (tab === "blocked") return Boolean(job.blocked_reason);
+    return job.status === tab;
   });
 
   async function runAction(payload: Record<string, unknown>) {
     setNotice(null);
-    const res = await fetch("/api/ops/publishing", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(payload)
-    });
-    const json = await res.json();
-    if (!json.success) {
-      setNotice(json.error?.message || "Operation failed");
-      return;
-    }
-    if (json.data?.simulator_notice) {
-      setNotice(json.data.simulator_notice);
-    }
+    const response = await fetch("/api/ops/publishing", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) });
+    const body = await response.json();
+    if (!body.success) { setNotice(body.error?.message ?? "Operation failed."); return; }
+    if (body.data?.simulator_notice) setNotice(body.data.simulator_notice);
     await queryClient.invalidateQueries({ queryKey: ["ops-publishing"] });
     await queryClient.invalidateQueries({ queryKey: ["ops-dashboard"] });
   }
 
-  return (
-    <div className="space-y-4">
-      <div>
-        <h1 className="text-2xl font-semibold tracking-tight">Website Publishing (W04B)</h1>
-        <p className="text-sm text-muted-foreground">
-          Manage Neighbourhood Voice publication jobs, dependencies, retries, and reconciliation.
-        </p>
-      </div>
+  const columns: ColDef<PubEntry>[] = [
+    { headerName: "Content", valueGetter: p => p.data?.title, flex: 2, minWidth: 230,
+      cellRenderer: (p: { data?: PubEntry }) => p.data && <div className="leading-tight"><Link href={`/publishing/${p.data.job.id}`} className="font-medium text-primary hover:underline">{p.data.title}</Link><div className="text-xs text-muted-foreground">{p.data.content_type}{p.data.job.blocked_reason ? ` · ${p.data.job.blocked_reason}` : ""}</div></div> },
+    { headerName: "Operation", valueGetter: p => p.data?.job.operation_type, minWidth: 130 },
+    { headerName: "Approval", valueGetter: p => p.data?.job.approval_status, minWidth: 160, valueFormatter: p => String(p.value ?? "").replaceAll("_", " ") },
+    { headerName: "Status", valueGetter: p => p.data?.job.status, minWidth: 150, cellRenderer: (p: { data?: PubEntry }) => p.data ? <StatusBadge status={p.data.job.status} /> : null },
+    { headerName: "External mapping", valueGetter: p => p.data?.external_mapping?.external_record_id ?? "", flex: 1, minWidth: 170,
+      cellRenderer: (p: { data?: PubEntry }) => p.data?.external_mapping ? <div className="flex items-center gap-2"><span>{p.data.external_mapping.external_record_id}</span>{p.data.external_mapping.external_url && <a href={p.data.external_mapping.external_url} target="_blank" rel="noreferrer" className="text-primary" aria-label="Open external record"><ExternalLink className="h-4 w-4" /></a>}</div> : "—" },
+    { headerName: "Actions", sortable: false, filter: false, minWidth: 340, flex: 1.5,
+      cellRenderer: (p: { data?: PubEntry }) => {
+        if (!p.data) return null;
+        const job = p.data.job;
+        const ready = job.status === "queued" && job.approval_status !== "pending" && !job.blocked_reason;
+        return <div className="flex h-full items-center gap-1.5">
+          {job.approval_status === "pending" && <button onClick={() => runAction({ action: "approve_job", job_id: job.id })} className="rounded bg-emerald-600 px-2 py-1 text-xs text-white">Approve release</button>}
+          {ready && <><button onClick={() => runAction({ action: "publish_nv", job_id: job.id })} className="inline-flex items-center gap-1 rounded bg-primary px-2 py-1 text-xs text-primary-foreground"><Play className="h-3 w-3" /> Publish to NV</button><button onClick={() => runAction({ action: "simulate_publish", job_id: job.id })} className="rounded border px-2 py-1 text-xs">Dev simulator</button></>}
+          {job.status === "failed" && <button onClick={() => runAction({ action: "retry_job", job_id: job.id })} className="inline-flex items-center gap-1 rounded border px-2 py-1 text-xs"><RefreshCw className="h-3 w-3" /> Retry</button>}
+        </div>;
+      } }
+  ];
 
-      {notice && (
-        <div className="rounded-md border border-sky-300 bg-sky-50/70 dark:bg-sky-950/30 px-4 py-2.5 text-xs font-medium">
-          {notice}
-        </div>
-      )}
-
-      <div className="flex flex-wrap gap-1.5 border-b pb-2">
-        {TABS.map((t) => (
-          <button
-            key={t.key}
-            type="button"
-            onClick={() => setTab(t.key)}
-            className={`rounded-md px-3 py-1.5 text-xs font-medium transition-colors ${
-              tab === t.key ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:bg-muted"
-            }`}
-          >
-            {t.label}
-          </button>
-        ))}
-      </div>
-
-      <div className="rounded-lg border bg-card overflow-x-auto">
-        {isLoading ? (
-          <div className="p-8 text-center text-sm text-muted-foreground">Loading publication jobs...</div>
-        ) : jobs.length === 0 ? (
-          <div className="p-8 text-center text-sm text-muted-foreground">No jobs in this view.</div>
-        ) : (
-          <table className="w-full text-left text-sm">
-            <thead className="border-b bg-muted/40 text-xs text-muted-foreground">
-              <tr>
-                <th className="px-4 py-3 font-medium">Content</th>
-                <th className="px-4 py-3 font-medium">Operation</th>
-                <th className="px-4 py-3 font-medium">Approval</th>
-                <th className="px-4 py-3 font-medium">Status</th>
-                <th className="px-4 py-3 font-medium">External Mapping</th>
-                <th className="px-4 py-3 font-medium text-right">Actions</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y">
-              {jobs.map((entry) => {
-                const j = entry.job;
-                const readyToPublish = j.status === "queued" && j.approval_status !== "pending" && !j.blocked_reason;
-                return (
-                  <tr key={j.id} className="hover:bg-muted/30">
-                    <td className="px-4 py-3">
-                      <Link href={`/publishing/${j.id}`} className="font-medium hover:text-primary hover:underline">
-                        {entry.title}
-                      </Link>
-                      <p className="text-xs text-muted-foreground capitalize">{entry.content_type}</p>
-                      {j.blocked_reason && (
-                        <p className="text-xs text-amber-700 dark:text-amber-300 mt-0.5">{j.blocked_reason}</p>
-                      )}
-                    </td>
-                    <td className="px-4 py-3 text-xs capitalize">{j.operation_type}</td>
-                    <td className="px-4 py-3 text-xs capitalize">{j.approval_status.replace(/_/g, " ")}</td>
-                    <td className="px-4 py-3">
-                      <StatusBadge status={j.status} />
-                    </td>
-                    <td className="px-4 py-3 text-xs">
-                      {entry.external_mapping ? (
-                        <div className="flex items-center gap-1.5">
-                          <span>{entry.external_mapping.external_record_id}</span>
-                          {entry.external_mapping.external_url && (
-                            <a href={entry.external_mapping.external_url} target="_blank" rel="noreferrer" className="text-primary">
-                              <ExternalLink className="h-3.5 w-3.5" />
-                            </a>
-                          )}
-                        </div>
-                      ) : (
-                        <span className="text-muted-foreground">—</span>
-                      )}
-                    </td>
-                    <td className="px-4 py-3 text-right space-x-2">
-                      {j.approval_status === "pending" && (
-                        <button
-                          type="button"
-                          onClick={() => runAction({ action: "approve_job", job_id: j.id })}
-                          className="rounded-md bg-emerald-600 px-2.5 py-1 text-xs font-medium text-white hover:bg-emerald-700"
-                        >
-                          Approve Release
-                        </button>
-                      )}
-                      {readyToPublish && (
-                        <>
-                          <button
-                            type="button"
-                            onClick={() => runAction({ action: "publish_nv", job_id: j.id })}
-                            className="inline-flex items-center gap-1 rounded-md bg-primary px-2.5 py-1 text-xs font-medium text-primary-foreground hover:opacity-90"
-                            title="Publish to live Neighbourhood Voice Supabase DB"
-                          >
-                            <Play className="h-3 w-3" />
-                            <span>Publish to NV</span>
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => runAction({ action: "simulate_publish", job_id: j.id })}
-                            className="inline-flex items-center gap-1 rounded-md border px-2.5 py-1 text-xs font-medium hover:bg-muted"
-                            title="Run Development Simulator"
-                          >
-                            <span>Dev Simulator</span>
-                          </button>
-                        </>
-                      )}
-                      {j.status === "failed" && (
-                        <button
-                          type="button"
-                          onClick={() => runAction({ action: "retry_job", job_id: j.id })}
-                          className="inline-flex items-center gap-1 rounded-md border px-2.5 py-1 text-xs font-medium hover:bg-muted"
-                        >
-                          <RefreshCw className="h-3 w-3" />
-                          <span>Retry</span>
-                        </button>
-                      )}
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        )}
-      </div>
-    </div>
-  );
+  return <div className="space-y-4">
+    <div><h1 className="text-2xl font-semibold tracking-tight">Website Publishing (W04B)</h1><p className="text-sm text-muted-foreground">Manage publication jobs, dependencies, retries, and reconciliation.</p></div>
+    {notice && <p role="status" className="rounded-md border border-sky-300 bg-sky-50/70 px-4 py-2.5 text-xs dark:bg-sky-950/30">{notice}</p>}
+    <div className="flex flex-wrap gap-1.5 border-b pb-2">{TABS.map(item => <button key={item.key} type="button" onClick={() => setTab(item.key)} className={`rounded-md px-3 py-1.5 text-xs font-medium ${tab === item.key ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:bg-muted"}`}>{item.label}</button>)}</div>
+    {isLoading && <p className="text-sm text-muted-foreground">Loading publication jobs…</p>}
+    {error && <p role="alert" className="text-sm text-destructive">{error.message}</p>}
+    <OpsGrid rows={jobs} columns={columns} height={500} />
+  </div>;
 }

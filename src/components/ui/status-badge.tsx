@@ -27,7 +27,25 @@ const STATUS_CONFIG: Record<
   failed: { label: "Failed", className: "bg-rose-50 text-rose-700 dark:bg-rose-950 dark:text-rose-300", icon: XCircle },
   verification_required: { label: "Needs Verification", className: "bg-amber-50 text-amber-800 dark:bg-amber-950 dark:text-amber-300", icon: AlertCircle },
   active: { label: "Active", className: "bg-emerald-50 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300", icon: CheckCircle2 },
-  disabled: { label: "Disabled", className: "bg-zinc-100 text-zinc-600 dark:bg-zinc-800 dark:text-zinc-400", icon: XCircle }
+  disabled: { label: "Disabled", className: "bg-zinc-100 text-zinc-600 dark:bg-zinc-800 dark:text-zinc-400", icon: XCircle },
+  pending_screening: { label: "Pending screening", className: "bg-amber-50 text-amber-800 dark:bg-amber-950 dark:text-amber-300", icon: Clock },
+  accepted: { label: "Accepted", className: "bg-emerald-50 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300", icon: CheckCircle2 },
+  preparing: { label: "Preparing", className: "bg-sky-50 text-sky-700 dark:bg-sky-950 dark:text-sky-300", icon: FileEdit },
+  ready_to_publish: { label: "Ready to publish", className: "bg-emerald-50 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300", icon: CheckCircle2 },
+  new: { label: "New", className: "bg-sky-50 text-sky-700 dark:bg-sky-950 dark:text-sky-300", icon: Clock },
+  researching: { label: "Researching", className: "bg-indigo-50 text-indigo-700 dark:bg-indigo-950 dark:text-indigo-300", icon: Clock },
+  qualified: { label: "Qualified", className: "bg-emerald-50 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300", icon: CheckCircle2 },
+  contacted: { label: "Contacted", className: "bg-sky-50 text-sky-700 dark:bg-sky-950 dark:text-sky-300", icon: CheckCircle2 },
+  interested: { label: "Interested", className: "bg-emerald-50 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300", icon: CheckCircle2 },
+  not_interested: { label: "Not interested", className: "bg-zinc-100 text-zinc-600 dark:bg-zinc-800 dark:text-zinc-400", icon: XCircle },
+  converted: { label: "Converted", className: "bg-emerald-50 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300", icon: CheckCircle2 },
+  invalid: { label: "Invalid", className: "bg-rose-50 text-rose-700 dark:bg-rose-950 dark:text-rose-300", icon: AlertCircle },
+  inactive: { label: "Inactive", className: "bg-zinc-100 text-zinc-600 dark:bg-zinc-800 dark:text-zinc-400", icon: Clock },
+  ready: { label: "Ready", className: "bg-emerald-50 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300", icon: CheckCircle2 },
+  in_progress: { label: "In progress", className: "bg-sky-50 text-sky-700 dark:bg-sky-950 dark:text-sky-300", icon: Loader2 },
+  paused: { label: "Paused", className: "bg-amber-50 text-amber-800 dark:bg-amber-950 dark:text-amber-300", icon: Clock },
+  completed: { label: "Completed", className: "bg-emerald-50 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300", icon: CheckCircle2 },
+  cancelled: { label: "Cancelled", className: "bg-zinc-100 text-zinc-600 dark:bg-zinc-800 dark:text-zinc-400", icon: XCircle }
 };
 
 export function StatusBadge({ status }: { status: string }) {

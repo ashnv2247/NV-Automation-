@@ -6,7 +6,8 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { AgGridReact } from "ag-grid-react";
 import { AllCommunityModule, ColDef, ICellRendererParams, ModuleRegistry } from "ag-grid-community";
-import { CheckCircle2, ExternalLink, Globe, Plus, Search, X, XCircle } from "lucide-react";
+import { CheckCircle2, ChevronRight, ExternalLink, Filter, Globe, Plus, Search, X, XCircle } from "lucide-react";
+import { GridPagination } from "@/components/shared/grid-pagination";
 import { useThemeStore } from "@/components/providers/app-providers";
 import {
   CanonicalContentType,
@@ -57,6 +58,28 @@ const BIZ_CATEGORIES = [
   { slug: "retail", label: "Local Retail" },
   { slug: "professional-services", label: "Professional Services" }
 ];
+
+const CATEGORY_PILL_COLORS: Record<string, string> = {
+  family: "bg-sky-50 text-sky-700 border-sky-200/80 dark:bg-sky-950/60 dark:text-sky-300 dark:border-sky-800/60",
+  "food-and-drink": "bg-amber-50 text-amber-800 border-amber-200/80 dark:bg-amber-950/60 dark:text-amber-300 dark:border-amber-800/60",
+  eats: "bg-amber-50 text-amber-800 border-amber-200/80 dark:bg-amber-950/60 dark:text-amber-300 dark:border-amber-800/60",
+  "kids-and-family": "bg-cyan-50 text-cyan-800 border-cyan-200/80 dark:bg-cyan-950/60 dark:text-cyan-300 dark:border-cyan-800/60",
+  "kids-family": "bg-cyan-50 text-cyan-800 border-cyan-200/80 dark:bg-cyan-950/60 dark:text-cyan-300 dark:border-cyan-800/60",
+  classes: "bg-cyan-50 text-cyan-800 border-cyan-200/80 dark:bg-cyan-950/60 dark:text-cyan-300 dark:border-cyan-800/60",
+  market: "bg-emerald-50 text-emerald-700 border-emerald-200/80 dark:bg-emerald-950/60 dark:text-emerald-300 dark:border-emerald-800/60",
+  music: "bg-violet-50 text-violet-700 border-violet-200/80 dark:bg-violet-950/60 dark:text-violet-300 dark:border-violet-800/60",
+  trivia: "bg-fuchsia-50 text-fuchsia-700 border-fuchsia-200/80 dark:bg-fuchsia-950/60 dark:text-fuchsia-300 dark:border-fuchsia-800/60",
+  "arts-and-culture": "bg-pink-50 text-pink-700 border-pink-200/80 dark:bg-pink-950/60 dark:text-pink-300 dark:border-pink-800/60",
+  community: "bg-indigo-50 text-indigo-700 border-indigo-200/80 dark:bg-indigo-950/60 dark:text-indigo-300 dark:border-indigo-800/60",
+  charities: "bg-indigo-50 text-indigo-700 border-indigo-200/80 dark:bg-indigo-950/60 dark:text-indigo-300 dark:border-indigo-800/60",
+  "sports-fitness": "bg-teal-50 text-teal-700 border-teal-200/80 dark:bg-teal-950/60 dark:text-teal-300 dark:border-teal-800/60",
+  wellness: "bg-teal-50 text-teal-700 border-teal-200/80 dark:bg-teal-950/60 dark:text-teal-300 dark:border-teal-800/60",
+  workshops: "bg-orange-50 text-orange-700 border-orange-200/80 dark:bg-orange-950/60 dark:text-orange-300 dark:border-orange-800/60",
+  tradies: "bg-orange-50 text-orange-700 border-orange-200/80 dark:bg-orange-950/60 dark:text-orange-300 dark:border-orange-800/60",
+  property: "bg-slate-100 text-slate-700 border-slate-200 dark:bg-slate-900 dark:text-slate-300 dark:border-slate-700",
+  retail: "bg-rose-50 text-rose-700 border-rose-200/80 dark:bg-rose-950/60 dark:text-rose-300 dark:border-rose-800/60",
+  "professional-services": "bg-blue-50 text-blue-700 border-blue-200/80 dark:bg-blue-950/60 dark:text-blue-300 dark:border-blue-800/60"
+};
 
 const CATEGORY_LABEL_MAP = Object.fromEntries(
   [...EVENT_CATEGORIES, ...BIZ_CATEGORIES].map((c) => [c.slug, c.label])
@@ -152,6 +175,7 @@ export function CanonicalGridPage({
   const [categoryFilter, setCategoryFilter] = useState<string>("");
   const [search, setSearch] = useState<string>("");
   const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(25);
 
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [feedbackBanner, setFeedbackBanner] = useState<string | null>(null);
@@ -197,9 +221,9 @@ export function CanonicalGridPage({
   }, []);
 
   const { data, isLoading, error } = useQuery<{ items: GenericRecord[]; total: number; page: number; pageSize: number }>({
-    queryKey: ["canonical", type, stage, statusFilter, publishedFilter, categoryFilter, search, page],
+    queryKey: ["canonical", type, stage, statusFilter, publishedFilter, categoryFilter, search, page, pageSize],
     queryFn: async () => {
-      const params = new URLSearchParams({ type, stage, page: String(page), page_size: "50" });
+      const params = new URLSearchParams({ type, stage, page: String(page), page_size: String(pageSize) });
       if (statusFilter) params.set("status", statusFilter);
       if (publishedFilter) params.set("is_published", publishedFilter);
       if (categoryFilter) params.set("category", categoryFilter);
@@ -365,44 +389,42 @@ export function CanonicalGridPage({
   }
 
   const colDefs = useMemo<ColDef<GenericRecord>[]>(() => {
-    const thumbCol: ColDef<GenericRecord> = {
-      headerName: "",
-      width: 54,
-      sortable: false,
-      filter: false,
-      resizable: false,
-      cellRenderer: (p: ICellRendererParams<GenericRecord>) => {
-        const src = p.data?.stored_image_url || p.data?.image_url;
-        return src ? (
-          <img
-            src={src}
-            alt=""
-            className="h-8 w-8 rounded-md object-cover outline outline-1 -outline-offset-1 outline-black/10 dark:outline-white/10"
-            loading="lazy"
-          />
-        ) : (
-          <span className="inline-flex h-8 w-8 items-center justify-center rounded-md bg-muted/60 text-[10px] text-muted-foreground">
-            —
-          </span>
-        );
-      }
-    };
 
     const nameCol: ColDef<GenericRecord> = {
-      headerName: type === "event" ? "Event Title" : "Business Name",
+      headerName: type === "event" ? "Event" : "Business",
       field: type === "event" ? "title" : "business_name",
-      minWidth: 200,
+      minWidth: 240,
       flex: 2,
       cellRenderer: (p: ICellRendererParams<GenericRecord>) => {
-        const label = type === "event" ? p.data?.title : p.data?.business_name;
+        const label = (type === "event" ? p.data?.title : p.data?.business_name) ?? "";
+        const sub = p.data?.updated_at ? `Updated ${formatShortDate(p.data.updated_at)}` : "";
+        const src = p.data?.stored_image_url || p.data?.image_url || "";
+        const initial = String(label || "?").slice(0, 1).toUpperCase();
         return (
           <button
             type="button"
             onClick={() => p.data && setActiveRecord(p.data)}
-            className="text-left font-medium text-foreground hover:text-primary hover:underline truncate w-full py-1"
+            className="group flex w-full items-center gap-3 py-1 text-left"
             title={label}
           >
-            {label}
+            {src ? (
+              <img
+                src={src}
+                alt=""
+                className="h-9 w-9 shrink-0 rounded-full object-cover outline outline-1 -outline-offset-1 outline-black/10 dark:outline-white/10"
+                loading="lazy"
+              />
+            ) : (
+              <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-brandSoft text-xs font-bold text-brandSoft-foreground">
+                {initial}
+              </span>
+            )}
+            <div className="min-w-0 flex-1">
+              <div className="truncate text-[13px] font-semibold text-foreground transition-colors group-hover:text-primary">
+                {label}
+              </div>
+              {sub && <div className="truncate text-[11px] text-muted-foreground">{sub}</div>}
+            </div>
           </button>
         );
       }
@@ -413,36 +435,98 @@ export function CanonicalGridPage({
         ? {
             headerName: "Date",
             field: "starts_at",
-            width: 112,
-            cellClass: "tabular-nums text-muted-foreground text-xs",
-            valueFormatter: (p) => formatShortDate(p.value)
+            width: 120,
+            cellRenderer: (p: ICellRendererParams<GenericRecord>) => (
+              <div className="min-w-0 py-1">
+                <div className="truncate text-[13px] font-medium text-foreground tabular-nums">
+                  {formatShortDate(p.data?.starts_at)}
+                </div>
+                <div className="truncate text-[11px] text-muted-foreground">
+                  {p.data?.is_free ? "Free entry" : p.data?.ticket_price || "Schedule"}
+                </div>
+              </div>
+            )
           }
         : {
-            headerName: "Phone",
+            headerName: "Contact",
             field: "phone",
-            width: 128,
-            cellClass: "tabular-nums text-muted-foreground text-xs",
-            valueGetter: (p) => p.data?.phone || "—"
+            width: 148,
+            cellRenderer: (p: ICellRendererParams<GenericRecord>) => (
+              <div className="min-w-0 py-1">
+                <div className="truncate text-[13px] font-medium text-foreground tabular-nums">
+                  {p.data?.phone || "No phone"}
+                </div>
+                <div className="truncate text-[11px] text-muted-foreground">
+                  {p.data?.email || "No email"}
+                </div>
+              </div>
+            )
           };
 
     const locationCol: ColDef<GenericRecord> = {
-      headerName: type === "event" ? "Venue / Suburb" : "Suburb / Address",
-      minWidth: 145,
+      headerName: type === "event" ? "Venue" : "Location",
+      minWidth: 155,
       flex: 1.2,
-      cellClass: "text-xs text-muted-foreground",
-      valueGetter: (p) => {
-        if (!p.data) return "—";
-        if (type === "event") return [p.data.venue, p.data.suburb].filter(Boolean).join(" • ") || "—";
-        return [p.data.suburb, p.data.address].filter(Boolean).join(" • ") || "—";
+      cellRenderer: (p: ICellRendererParams<GenericRecord>) => {
+        if (!p.data) return null;
+        const line1 = type === "event" ? (p.data.venue || "No venue") : (p.data.suburb || "No suburb");
+        const line2 = type === "event" ? (p.data.suburb || "Suburb pending") : (p.data.address || "Address pending");
+        return (
+          <div className="min-w-0 py-1">
+            <div className="truncate text-[13px] font-medium text-foreground">{line1}</div>
+            <div className="truncate text-[11px] text-muted-foreground">{line2}</div>
+          </div>
+        );
+      }
+    };
+
+    const completenessCol: ColDef<GenericRecord> = {
+      headerName: "Completeness",
+      width: 156,
+      sortable: false,
+      cellRenderer: (p: ICellRendererParams<GenericRecord>) => {
+        const rec = p.data;
+        if (!rec) return null;
+        const checks =
+          type === "event"
+            ? [rec.title, rec.description, rec.category, rec.starts_at, rec.venue, rec.suburb, rec.stored_image_url || rec.image_url]
+            : [rec.business_name, rec.description, rec.business_category, rec.suburb, rec.address, rec.phone || rec.email, rec.stored_image_url || rec.image_url];
+        const filled = checks.filter(Boolean).length;
+        const pct = Math.round((filled / checks.length) * 100);
+        const barColor = pct >= 85 ? "bg-emerald-500" : pct >= 55 ? "bg-blue-600" : "bg-amber-500";
+        return (
+          <div className="w-full py-1">
+            <div className="flex items-center gap-2">
+              <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-muted">
+                <div className={`h-full rounded-full ${barColor}`} style={{ width: `${pct}%` }} />
+              </div>
+              <span className="text-[11px] font-medium text-muted-foreground tabular-nums">{pct}%</span>
+            </div>
+            <div className="mt-0.5 truncate text-[11px] text-muted-foreground">
+              {filled} of {checks.length} fields
+            </div>
+          </div>
+        );
       }
     };
 
     const categoryCol: ColDef<GenericRecord> = {
       headerName: "Category",
       field: type === "event" ? "category" : "business_category",
-      width: 126,
-      cellClass: "text-xs text-muted-foreground",
-      valueFormatter: (p) => (p.value ? CATEGORY_LABEL_MAP[String(p.value)] ?? String(p.value) : "—")
+      width: 145,
+      cellRenderer: (p: ICellRendererParams<GenericRecord>) => {
+        const slug = String(p.value ?? "").trim();
+        if (!slug) return <span className="text-xs text-muted-foreground">—</span>;
+        const label = CATEGORY_LABEL_MAP[slug] ?? slug;
+        const cls =
+          CATEGORY_PILL_COLORS[slug] ??
+          "bg-slate-100 text-slate-700 border-slate-200 dark:bg-slate-900 dark:text-slate-300";
+        return (
+          <span className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-[11px] font-medium whitespace-nowrap ${cls}`}>
+            {label}
+          </span>
+        );
+      }
     };
 
     const statusCol: ColDef<GenericRecord> = {
@@ -465,30 +549,34 @@ export function CanonicalGridPage({
     const publishedCol: ColDef<GenericRecord> = {
       headerName: "Published",
       field: "is_published",
-      width: 100,
+      width: 210,
       cellRenderer: (p: ICellRendererParams<GenericRecord>) => {
         if (!p.data?.is_published) {
           return (
-            <span className="inline-flex items-center gap-1 text-xs text-muted-foreground">
-              <XCircle className="h-3.5 w-3.5 opacity-60" aria-hidden="true" />
+            <span className="inline-flex items-center gap-1 rounded-full border border-border/70 bg-muted/60 px-2.5 py-0.5 text-[11px] font-medium text-muted-foreground">
+              <XCircle className="h-3 w-3 opacity-70" aria-hidden="true" />
               <span>No</span>
             </span>
           );
         }
+        const liveUrl = p.data.published_url ? String(p.data.published_url) : "";
+        const shortUrl = liveUrl.replace(/^https?:\/\/(www\.)?/, "");
         return (
-          <div className="inline-flex items-center gap-1.5 text-xs font-medium text-emerald-700 dark:text-emerald-400">
-            <CheckCircle2 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-            <span>Yes</span>
-            {p.data.published_url && (
+          <div className="min-w-0 py-1">
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200/80 bg-emerald-50 px-2.5 py-0.5 text-[11px] font-medium text-emerald-700 dark:border-emerald-800/60 dark:bg-emerald-950/60 dark:text-emerald-300">
+              <CheckCircle2 className="h-3 w-3 shrink-0" aria-hidden="true" />
+              <span>Published</span>
+            </span>
+            {liveUrl && (
               <a
-                href={p.data.published_url}
+                href={liveUrl}
                 target="_blank"
                 rel="noreferrer"
-                className="text-primary hover:opacity-80"
-                title={p.data.published_url}
-                aria-label="Open published URL"
+                className="mt-0.5 flex items-center gap-1 truncate text-[11px] font-medium text-primary hover:underline"
+                title={liveUrl}
               >
-                <ExternalLink className="h-3.5 w-3.5" />
+                <span className="truncate">{shortUrl}</span>
+                <ExternalLink className="h-3 w-3 shrink-0" aria-hidden="true" />
               </a>
             )}
           </div>
@@ -512,8 +600,8 @@ export function CanonicalGridPage({
     };
 
     const actionsCol: ColDef<GenericRecord> = {
-      headerName: "Actions",
-      width: 108,
+      headerName: "Action",
+      width: 130,
       pinned: "right",
       sortable: false,
       filter: false,
@@ -526,18 +614,19 @@ export function CanonicalGridPage({
             <button
               type="button"
               onClick={() => setActiveRecord(rec)}
-              className="rounded-md border bg-card px-2.5 py-1 text-xs font-medium hover:bg-muted transition-colors"
+              className="inline-flex items-center gap-1 rounded-xl border border-primary/40 bg-card px-3 py-1.5 text-xs font-semibold text-primary transition-colors hover:bg-primary/5"
             >
-              Edit
+              <span>Edit</span>
+              <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
             </button>
             {rec.status === "ready_to_publish" && !rec.is_published && (
               <button
                 type="button"
                 onClick={() => handlePublishToNV(rec.id)}
-                className="inline-flex items-center gap-1 rounded-md bg-primary px-2 py-1 text-xs font-medium text-primary-foreground hover:opacity-90"
+                className="inline-flex items-center gap-1 rounded-xl bg-primary px-2.5 py-1.5 text-xs font-semibold text-primary-foreground hover:opacity-90"
                 title="Publish to Neighbourhood Voice"
               >
-                <Globe className="h-3 w-3" />
+                <Globe className="h-3.5 w-3.5" />
               </button>
             )}
           </div>
@@ -545,7 +634,7 @@ export function CanonicalGridPage({
       }
     };
 
-    return [thumbCol, nameCol, domainCol, locationCol, categoryCol, statusCol, publishedCol, sourceCol, actionsCol];
+    return [nameCol, domainCol, locationCol, categoryCol, completenessCol, statusCol, publishedCol, sourceCol, actionsCol];
   }, [type]);
 
   return (
@@ -599,97 +688,37 @@ export function CanonicalGridPage({
         </span>
       </div>
 
-      {/* Unified Filter Toolbar */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
-        <div className="relative">
-          <Search className="h-3.5 w-3.5 absolute left-3 top-2.5 text-muted-foreground" aria-hidden="true" />
-          <input
-            value={search}
-            onChange={(e) => {
-              setSearch(e.target.value);
-              setPage(1);
-            }}
-            placeholder={`Search ${heading.toLowerCase()}...`}
-            className="h-9 w-full rounded-md border bg-card pl-8 pr-3 text-xs placeholder:text-muted-foreground"
-          />
-        </div>
-
-        <select
-          aria-label="Filter by workflow status"
-          value={statusFilter}
-          onChange={(e) => {
-            setStatusFilter(e.target.value);
-            setPage(1);
-          }}
-          className="h-9 rounded-md border bg-card px-3 text-xs"
-        >
-          <option value="">All statuses</option>
-          {Object.entries(WORKFLOW_STATUS_LABELS).map(([k, label]) => (
-            <option key={k} value={k}>{label}</option>
-          ))}
-        </select>
-
-        <select
-          aria-label="Filter by published state"
-          value={publishedFilter}
-          onChange={(e) => {
-            setPublishedFilter(e.target.value);
-            setPage(1);
-          }}
-          className="h-9 rounded-md border bg-card px-3 text-xs"
-        >
-          <option value="">Published: All</option>
-          <option value="true">Published: Yes</option>
-          <option value="false">Published: No</option>
-        </select>
-
-        <select
-          aria-label="Filter by category"
-          value={categoryFilter}
-          onChange={(e) => {
-            setCategoryFilter(e.target.value);
-            setPage(1);
-          }}
-          className="h-9 rounded-md border bg-card px-3 text-xs"
-        >
-          <option value="">All categories</option>
-          {categories.map((c) => (
-            <option key={c.slug} value={c.slug}>{c.label}</option>
-          ))}
-        </select>
-      </div>
-
       {/* Bulk Action Bar */}
       {selectedIds.length > 0 && (() => {
         const selectedRows = (data?.items ?? []).filter((r) => selectedIds.includes(r.id));
         const canMoveTo = (target: WorkflowStatus) =>
           selectedRows.some((r) => isValidTransition(r.status, target));
         return (
-          <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-primary/30 bg-primary/5 px-4 py-2.5 text-xs shadow-sm">
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-primary/30 bg-primary/5 px-4 py-2.5 text-xs shadow-sm">
             <span className="font-semibold tabular-nums">{selectedIds.length} records selected</span>
             <div className="flex flex-wrap items-center gap-2">
               {canMoveTo("accepted") && (
-                <button type="button" onClick={() => handleBulkAction("accepted")} className="rounded-md bg-emerald-600 px-3 py-1.5 font-medium text-white hover:bg-emerald-700 transition-colors">
+                <button type="button" onClick={() => handleBulkAction("accepted")} className="rounded-lg bg-emerald-600 px-3 py-1.5 font-medium text-white hover:bg-emerald-700 transition-colors">
                   Approve (Accept)
                 </button>
               )}
               {canMoveTo("rejected") && (
-                <button type="button" onClick={() => handleBulkAction("rejected")} className="rounded-md bg-rose-600 px-3 py-1.5 font-medium text-white hover:bg-rose-700 transition-colors">
+                <button type="button" onClick={() => handleBulkAction("rejected")} className="rounded-lg bg-rose-600 px-3 py-1.5 font-medium text-white hover:bg-rose-700 transition-colors">
                   Reject
                 </button>
               )}
               {canMoveTo("preparing") && (
-                <button type="button" onClick={() => handleBulkAction("preparing")} className="rounded-md border bg-card px-3 py-1.5 font-medium hover:bg-muted transition-colors">
+                <button type="button" onClick={() => handleBulkAction("preparing")} className="rounded-lg border bg-card px-3 py-1.5 font-medium hover:bg-muted transition-colors">
                   Move to Preparing
                 </button>
               )}
               {canMoveTo("ready_to_publish") && (
-                <button type="button" onClick={() => handleBulkAction("ready_to_publish")} className="rounded-md bg-indigo-600 px-3 py-1.5 font-medium text-white hover:bg-indigo-700 transition-colors">
+                <button type="button" onClick={() => handleBulkAction("ready_to_publish")} className="rounded-lg bg-indigo-600 px-3 py-1.5 font-medium text-white hover:bg-indigo-700 transition-colors">
                   Mark Ready to Publish
                 </button>
               )}
               {canMoveTo("pending_screening") && (
-                <button type="button" onClick={() => handleBulkAction("pending_screening")} className="rounded-md border bg-card px-3 py-1.5 font-medium hover:bg-muted transition-colors">
+                <button type="button" onClick={() => handleBulkAction("pending_screening")} className="rounded-lg border bg-card px-3 py-1.5 font-medium hover:bg-muted transition-colors">
                   Reconsider
                 </button>
               )}
@@ -709,384 +738,493 @@ export function CanonicalGridPage({
       })()}
 
       {feedbackBanner && (
-        <div className="rounded-lg border bg-card px-4 py-2.5 text-xs flex items-center justify-between shadow-sm">
-          <span>{feedbackBanner}</span>
+        <div className="rounded-xl border bg-card px-4 py-2.5 text-xs flex items-center justify-between gap-3 shadow-sm">
+          <span className="flex flex-wrap items-center gap-1.5">
+            {feedbackBanner.split(/(https?:\/\/[^\s]+)/g).map((part, idx) =>
+              /^https?:\/\//.test(part) ? (
+                <a
+                  key={idx}
+                  href={part}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex items-center gap-1 font-semibold text-primary underline underline-offset-2 hover:opacity-80"
+                >
+                  <span>{part}</span>
+                  <ExternalLink className="h-3 w-3 shrink-0" aria-hidden="true" />
+                </a>
+              ) : (
+                <span key={idx}>{part}</span>
+              )
+            )}
+          </span>
           <button type="button" onClick={() => setFeedbackBanner(null)} className="rounded p-1 text-muted-foreground hover:bg-muted hover:text-foreground" aria-label="Dismiss notification">
             <X className="h-3.5 w-3.5" />
           </button>
         </div>
       )}
 
-      {/* AG Grid Table */}
-      <div
-        className={`${dark ? "ag-theme-quartz-dark" : "ag-theme-quartz"} w-full rounded-lg border shadow-sm overflow-hidden`}
-        style={{ height: "calc(100vh - 300px)", minHeight: 460 }}
-      >
-        {isLoading ? (
-          <div className="p-8 text-center text-sm text-muted-foreground">Loading {heading.toLowerCase()}...</div>
-        ) : error ? (
-          <div className="p-8 text-center text-sm text-rose-600">Failed to load records.</div>
-        ) : (
-          <AgGridReact<GenericRecord>
-            ref={gridRef}
-            theme="legacy"
-            rowData={data?.items ?? []}
-            columnDefs={colDefs}
-            rowHeight={48}
-            headerHeight={42}
-            rowSelection={{ mode: "multiRow", checkboxes: true, headerCheckbox: true, selectAll: "currentPage" }}
-            onSelectionChanged={(e) => {
-              const rows = e.api.getSelectedRows();
-              setSelectedIds(rows.map((r) => r.id));
+      {/* Unified Card: Integrated Toolbar + AG Grid + Numbered Pagination */}
+      <div className="overflow-hidden rounded-2xl border bg-card shadow-sm">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border/60 px-4 py-3 sm:px-5">
+          <div className="relative min-w-[220px] flex-1 max-w-sm">
+            <Search className="h-4 w-4 absolute left-3 top-2.5 text-muted-foreground" aria-hidden="true" />
+            <input
+              value={search}
+              onChange={(e) => {
+                setSearch(e.target.value);
+                setPage(1);
+              }}
+              placeholder={`Search ${heading.toLowerCase()}...`}
+              className="h-9 w-full rounded-xl border bg-background/60 pl-9 pr-3 text-xs placeholder:text-muted-foreground focus:border-primary focus:outline-none"
+            />
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="inline-flex items-center gap-1.5 rounded-xl border bg-background/60 px-2.5 text-xs text-muted-foreground">
+              <Filter className="h-3.5 w-3.5" aria-hidden="true" />
+              <select
+                aria-label="Filter by workflow status"
+                value={statusFilter}
+                onChange={(e) => {
+                  setStatusFilter(e.target.value);
+                  setPage(1);
+                }}
+                className="h-8 bg-transparent pr-1 text-xs font-medium text-foreground focus:outline-none"
+              >
+                <option value="">All statuses</option>
+                {Object.entries(WORKFLOW_STATUS_LABELS).map(([k, label]) => (
+                  <option key={k} value={k}>{label}</option>
+                ))}
+              </select>
+            </div>
+
+            <select
+              aria-label="Filter by published state"
+              value={publishedFilter}
+              onChange={(e) => {
+                setPublishedFilter(e.target.value);
+                setPage(1);
+              }}
+              className="h-9 rounded-xl border bg-background/60 px-3 text-xs font-medium text-foreground focus:outline-none"
+            >
+              <option value="">Published: All</option>
+              <option value="true">Published: Yes</option>
+              <option value="false">Published: No</option>
+            </select>
+
+            <select
+              aria-label="Filter by category"
+              value={categoryFilter}
+              onChange={(e) => {
+                setCategoryFilter(e.target.value);
+                setPage(1);
+              }}
+              className="h-9 rounded-xl border bg-background/60 px-3 text-xs font-medium text-foreground focus:outline-none"
+            >
+              <option value="">All categories</option>
+              {categories.map((c) => (
+                <option key={c.slug} value={c.slug}>{c.label}</option>
+              ))}
+            </select>
+          </div>
+        </div>
+
+        <div
+          className={`${dark ? "ag-theme-quartz-dark" : "ag-theme-quartz"} nv-data-grid w-full overflow-hidden`}
+          style={{ height: "calc(100dvh - 350px)", minHeight: 420 }}
+        >
+          {isLoading ? (
+            <div className="p-8 text-center text-sm text-muted-foreground">Loading {heading.toLowerCase()}...</div>
+          ) : error ? (
+            <div className="p-8 text-center text-sm text-rose-600">Failed to load records.</div>
+          ) : (
+            <AgGridReact<GenericRecord>
+              ref={gridRef}
+              theme="legacy"
+              rowData={data?.items ?? []}
+              columnDefs={colDefs}
+              rowHeight={68}
+              headerHeight={46}
+              rowSelection={{ mode: "multiRow", checkboxes: true, headerCheckbox: true, selectAll: "currentPage" }}
+              onSelectionChanged={(e) => {
+                const rows = e.api.getSelectedRows();
+                setSelectedIds(rows.map((r) => r.id));
+              }}
+              defaultColDef={{ sortable: true, resizable: true }}
+              getRowId={(params) => params.data.id}
+              overlayNoRowsTemplate="<span>No matching records found.</span>"
+            />
+          )}
+        </div>
+
+        {data && (
+          <GridPagination
+            page={data.page}
+            pageSize={pageSize}
+            total={data.total}
+            onPageChange={setPage}
+            onPageSizeChange={(nextSize) => {
+              setPageSize(nextSize);
+              setPage(1);
             }}
-            defaultColDef={{ sortable: true, resizable: true }}
-            getRowId={(params) => params.data.id}
-            overlayNoRowsTemplate="<span>No matching records found.</span>"
           />
         )}
       </div>
 
-      {/* Pagination */}
-      {data && (
-        <div className="flex items-center justify-between text-xs text-muted-foreground tabular-nums">
-          <span>
-            Page {data.page} • Showing {data.items.length} of {data.total} records
-          </span>
-          <div className="flex gap-2">
-            <button
-              type="button"
-              disabled={page <= 1}
-              onClick={() => setPage((p) => p - 1)}
-              className="rounded-md border bg-card px-3 py-1.5 font-medium hover:bg-muted disabled:opacity-40 transition-colors"
-            >
-              Previous
-            </button>
-            <button
-              type="button"
-              disabled={page * data.pageSize >= data.total}
-              onClick={() => setPage((p) => p + 1)}
-              className="rounded-md border bg-card px-3 py-1.5 font-medium hover:bg-muted disabled:opacity-40 transition-colors"
-            >
-              Next
-            </button>
-          </div>
-        </div>
-      )}
-
-      {/* Create Drawer */}
+      {/* Create Modal (PropertyLedge-style spacious centered modal) */}
       {createOpen && (
         <div
-          className="fixed inset-0 z-50 flex justify-end bg-black/45 backdrop-blur-[1px]"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4 backdrop-blur-sm sm:p-6"
           onClick={(e) => {
             if (e.target === e.currentTarget) setCreateOpen(false);
           }}
         >
           <form
             onSubmit={handleCreateSubmit}
-            className="w-full max-w-lg bg-card h-full overflow-y-auto overscroll-contain p-6 space-y-5 border-l shadow-2xl"
+            className="relative flex max-h-[92dvh] w-full max-w-3xl flex-col overflow-hidden rounded-3xl border bg-card shadow-2xl"
           >
-            <div className="flex items-center justify-between border-b pb-3.5">
-              <div>
-                <h2 className="text-base font-semibold">New {type === "event" ? "Event" : "Business Profile"}</h2>
-                <p className="text-xs text-muted-foreground mt-0.5">Enters Stage 1 (Pending Screening)</p>
-              </div>
-              <button
-                type="button"
-                onClick={() => setCreateOpen(false)}
-                className="rounded-md p-1.5 text-muted-foreground hover:bg-muted hover:text-foreground transition-colors"
-                aria-label="Close create drawer"
-              >
-                <X className="h-4 w-4" />
-              </button>
+            <button
+              type="button"
+              onClick={() => setCreateOpen(false)}
+              className="absolute right-5 top-5 rounded-xl p-2 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+              aria-label="Close create drawer"
+            >
+              <X className="h-5 w-5" />
+            </button>
+
+            <div className="shrink-0 border-b px-6 pb-5 pt-7 text-center sm:px-8">
+              <h2 className="text-xl font-bold tracking-tight sm:text-2xl">
+                New {type === "event" ? "Event" : "Business Profile"}
+              </h2>
+              <p className="mt-1.5 text-sm text-muted-foreground">
+                Add a new record to enter Stage 1 (Pending Screening).
+              </p>
             </div>
 
-            <div className="space-y-3.5 text-xs">
-              <label className="block space-y-1.5">
-                <span className="font-medium text-foreground">{type === "event" ? "Event Title *" : "Business Name *"}</span>
-                <input required value={cTitle} onChange={(e) => setCTitle(e.target.value)} className="w-full rounded-md border bg-background px-3 py-2 text-base sm:text-sm" />
-              </label>
-
-              <div className="grid grid-cols-2 gap-3">
-                <label className="block space-y-1.5">
-                  <span className="font-medium text-foreground">Category</span>
-                  <select value={cCategory} onChange={(e) => setCCategory(e.target.value)} className="w-full rounded-md border bg-background px-3 py-2 text-base sm:text-sm">
-                    {categories.map((c) => (
-                      <option key={c.slug} value={c.slug}>{c.label}</option>
-                    ))}
-                  </select>
+            <div className="flex-1 space-y-6 overflow-y-auto overscroll-contain p-6 sm:p-8">
+              <section className="space-y-4">
+                <h3 className="text-xs font-semibold uppercase tracking-[0.12em] text-muted-foreground">
+                  Basic Information
+                </h3>
+                <label className="block space-y-2">
+                  <span className="text-sm font-semibold text-foreground">{type === "event" ? "Event Title *" : "Business Name *"}</span>
+                  <input required value={cTitle} onChange={(e) => setCTitle(e.target.value)} placeholder={type === "event" ? "e.g. Maroubra Beach Community Market" : "e.g. Coastal Plumbing Co"} className="h-11 w-full rounded-xl border bg-background px-4 text-base sm:text-sm" />
                 </label>
-                <label className="block space-y-1.5">
-                  <span className="font-medium text-foreground">Suburb</span>
-                  <select value={cSuburb} onChange={(e) => setCSuburb(e.target.value)} className="w-full rounded-md border bg-background px-3 py-2 text-base sm:text-sm">
-                    {NV_SUBURBS.map((s) => (
-                      <option key={s} value={s}>{s}</option>
-                    ))}
-                  </select>
-                </label>
-              </div>
 
-              {type === "event" ? (
-                <>
-                  <label className="block space-y-1.5">
-                    <span className="font-medium text-foreground">Start Date &amp; Time *</span>
-                    <input required type="datetime-local" value={cStartsAt} onChange={(e) => setCStartsAt(e.target.value)} className="w-full rounded-md border bg-background px-3 py-2 text-base sm:text-sm" />
+                <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
+                  <label className="block space-y-2">
+                    <span className="text-sm font-semibold text-foreground">Category</span>
+                    <select value={cCategory} onChange={(e) => setCCategory(e.target.value)} className="h-11 w-full rounded-xl border bg-background px-4 text-base sm:text-sm">
+                      {categories.map((c) => (
+                        <option key={c.slug} value={c.slug}>{c.label}</option>
+                      ))}
+                    </select>
                   </label>
-                  <label className="block space-y-1.5">
-                    <span className="font-medium text-foreground">Venue</span>
-                    <input value={cVenue} onChange={(e) => setCVenue(e.target.value)} className="w-full rounded-md border bg-background px-3 py-2 text-base sm:text-sm" />
+                  <label className="block space-y-2">
+                    <span className="text-sm font-semibold text-foreground">Suburb</span>
+                    <select value={cSuburb} onChange={(e) => setCSuburb(e.target.value)} className="h-11 w-full rounded-xl border bg-background px-4 text-base sm:text-sm">
+                      {NV_SUBURBS.map((s) => (
+                        <option key={s} value={s}>{s}</option>
+                      ))}
+                    </select>
                   </label>
-                </>
-              ) : (
-                <label className="block space-y-1.5">
-                  <span className="font-medium text-foreground">Phone</span>
-                  <input value={cPhone} onChange={(e) => setCPhone(e.target.value)} className="w-full rounded-md border bg-background px-3 py-2 text-base sm:text-sm" />
+                </div>
+              </section>
+
+              <section className="space-y-4">
+                <h3 className="text-xs font-semibold uppercase tracking-[0.12em] text-muted-foreground">
+                  {type === "event" ? "Schedule & Location" : "Contact & Location"}
+                </h3>
+                {type === "event" ? (
+                  <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
+                    <label className="block space-y-2">
+                      <span className="text-sm font-semibold text-foreground">Start Date &amp; Time *</span>
+                      <input required type="datetime-local" value={cStartsAt} onChange={(e) => setCStartsAt(e.target.value)} className="h-11 w-full rounded-xl border bg-background px-4 text-base sm:text-sm" />
+                    </label>
+                    <label className="block space-y-2">
+                      <span className="text-sm font-semibold text-foreground">Venue</span>
+                      <input value={cVenue} onChange={(e) => setCVenue(e.target.value)} placeholder="e.g. Lionel Bowen Library" className="h-11 w-full rounded-xl border bg-background px-4 text-base sm:text-sm" />
+                    </label>
+                  </div>
+                ) : (
+                  <label className="block space-y-2">
+                    <span className="text-sm font-semibold text-foreground">Phone</span>
+                    <input value={cPhone} onChange={(e) => setCPhone(e.target.value)} placeholder="e.g. 0412 345 678" className="h-11 w-full rounded-xl border bg-background px-4 text-base sm:text-sm" />
+                  </label>
+                )}
+
+                <label className="block space-y-2">
+                  <span className="text-sm font-semibold text-foreground">Address</span>
+                  <input value={cAddress} onChange={(e) => setCAddress(e.target.value)} placeholder="Street address" className="h-11 w-full rounded-xl border bg-background px-4 text-base sm:text-sm" />
                 </label>
-              )}
+              </section>
 
-              <label className="block space-y-1.5">
-                <span className="font-medium text-foreground">Address</span>
-                <input value={cAddress} onChange={(e) => setCAddress(e.target.value)} className="w-full rounded-md border bg-background px-3 py-2 text-base sm:text-sm" />
-              </label>
+              <section className="space-y-4">
+                <h3 className="text-xs font-semibold uppercase tracking-[0.12em] text-muted-foreground">
+                  Links &amp; Media
+                </h3>
+                <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
+                  <label className="block space-y-2">
+                    <span className="text-sm font-semibold text-foreground">{type === "event" ? "Ticket / Registration URL" : "Website URL"}</span>
+                    <input type="url" value={cWebsite} onChange={(e) => setCWebsite(e.target.value)} placeholder="https://..." className="h-11 w-full rounded-xl border bg-background px-4 text-base sm:text-sm" />
+                  </label>
+                  <label className="block space-y-2">
+                    <span className="text-sm font-semibold text-foreground">Source URL</span>
+                    <input type="url" value={cSourceUrl} onChange={(e) => setCSourceUrl(e.target.value)} className="h-11 w-full rounded-xl border bg-background px-4 text-base sm:text-sm" />
+                  </label>
+                </div>
 
-              <label className="block space-y-1.5">
-                <span className="font-medium text-foreground">{type === "event" ? "Ticket / Registration URL" : "Website URL"}</span>
-                <input type="url" value={cWebsite} onChange={(e) => setCWebsite(e.target.value)} placeholder="https://..." className="w-full rounded-md border bg-background px-3 py-2 text-base sm:text-sm" />
-              </label>
+                <label className="block space-y-2">
+                  <span className="text-sm font-semibold text-foreground">External Image URL (Optional)</span>
+                  <input type="url" value={cImageUrl} onChange={(e) => setCImageUrl(e.target.value)} placeholder="https://..." className="h-11 w-full rounded-xl border bg-background px-4 text-base sm:text-sm" />
+                </label>
 
-              <label className="block space-y-1.5">
-                <span className="font-medium text-foreground">Source URL</span>
-                <input type="url" value={cSourceUrl} onChange={(e) => setCSourceUrl(e.target.value)} className="w-full rounded-md border bg-background px-3 py-2 text-base sm:text-sm" />
-              </label>
+                <label className="block space-y-2">
+                  <span className="text-sm font-semibold text-foreground">Upload Stored Image (JPEG/PNG/WebP)</span>
+                  <input
+                    type="file"
+                    accept="image/jpeg,image/png,image/webp"
+                    onChange={(e) => setCFile(e.target.files?.[0] ?? null)}
+                    className="w-full rounded-xl border bg-background px-4 py-2.5 text-xs file:mr-3 file:rounded-lg file:border-0 file:bg-muted file:px-3 file:py-1.5 file:text-xs file:font-medium"
+                    data-testid="create-image-file"
+                  />
+                </label>
+              </section>
 
-              <label className="block space-y-1.5">
-                <span className="font-medium text-foreground">External Image URL (Optional)</span>
-                <input type="url" value={cImageUrl} onChange={(e) => setCImageUrl(e.target.value)} placeholder="https://..." className="w-full rounded-md border bg-background px-3 py-2 text-base sm:text-sm" />
-              </label>
-
-              <label className="block space-y-1.5">
-                <span className="font-medium text-foreground">Upload Stored Image (JPEG/PNG/WebP)</span>
-                <input
-                  type="file"
-                  accept="image/jpeg,image/png,image/webp"
-                  onChange={(e) => setCFile(e.target.files?.[0] ?? null)}
-                  className="w-full rounded-md border bg-background px-3 py-2 text-xs file:mr-3 file:rounded file:border-0 file:bg-muted file:px-2.5 file:py-1 file:text-xs file:font-medium"
-                  data-testid="create-image-file"
-                />
-              </label>
-
-              <label className="block space-y-1.5">
-                <span className="font-medium text-foreground">Description</span>
-                <textarea rows={3} value={cDescription} onChange={(e) => setCDescription(e.target.value)} className="w-full rounded-md border bg-background px-3 py-2 text-base sm:text-sm leading-relaxed" />
-              </label>
+              <section className="space-y-4">
+                <h3 className="text-xs font-semibold uppercase tracking-[0.12em] text-muted-foreground">
+                  Description
+                </h3>
+                <label className="block space-y-2">
+                  <span className="text-sm font-semibold text-foreground">Details</span>
+                  <textarea rows={4} value={cDescription} onChange={(e) => setCDescription(e.target.value)} placeholder="Describe the event or business clearly..." className="w-full rounded-xl border bg-background px-4 py-3 text-base leading-relaxed sm:text-sm" />
+                </label>
+              </section>
             </div>
 
-            <div className="flex items-center gap-2 pt-3 border-t">
-              <button type="submit" disabled={saving} className="rounded-md bg-primary px-4 py-2 text-xs font-medium text-primary-foreground shadow-sm hover:opacity-90">
-                {saving ? "Saving..." : "Save Record"}
-              </button>
-              <button type="button" onClick={() => setCreateOpen(false)} className="rounded-md border px-4 py-2 text-xs font-medium hover:bg-muted">
+            <div className="flex shrink-0 items-center justify-end gap-3 border-t bg-card px-6 py-4 sm:px-8">
+              <button type="button" onClick={() => setCreateOpen(false)} className="h-11 rounded-xl border px-6 text-sm font-medium transition-colors hover:bg-muted">
                 Cancel
+              </button>
+              <button type="submit" disabled={saving} className="h-11 rounded-xl bg-primary px-6 text-sm font-semibold text-primary-foreground shadow-sm transition-opacity hover:opacity-90 disabled:opacity-50">
+                {saving ? "Saving..." : "Save Record"}
               </button>
             </div>
           </form>
         </div>
       )}
 
-      {/* Edit / Detail Drawer */}
+      {/* Edit / Detail Modal (PropertyLedge-style spacious centered modal) */}
       {activeRecord && (
         <div
-          className="fixed inset-0 z-50 flex justify-end bg-black/45 backdrop-blur-[1px]"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4 backdrop-blur-sm sm:p-6"
           onClick={(e) => {
             if (e.target === e.currentTarget) setActiveRecord(null);
           }}
         >
           <form
             onSubmit={handleSaveDrawer}
-            className="w-full max-w-lg bg-card h-full overflow-y-auto overscroll-contain p-6 space-y-5 border-l shadow-2xl"
+            className="relative flex max-h-[92dvh] w-full max-w-3xl flex-col overflow-hidden rounded-3xl border bg-card shadow-2xl"
           >
-            <div className="flex items-start justify-between gap-3 border-b pb-3.5">
-              <div className="min-w-0">
-                <h2 className="text-base font-semibold leading-snug break-words">
-                  {type === "event" ? activeRecord.title : activeRecord.business_name}
-                </h2>
-                <div className="flex items-center gap-2 mt-1.5 text-xs text-muted-foreground">
-                  <span className={`inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-[11px] font-medium ${STATUS_STYLES[activeRecord.status].pill}`}>
-                    <span className={`h-1.5 w-1.5 rounded-full ${STATUS_STYLES[activeRecord.status].dot}`} aria-hidden="true" />
-                    <span>{WORKFLOW_STATUS_LABELS[activeRecord.status]}</span>
-                  </span>
-                  <span>Published: {activeRecord.is_published ? "Yes" : "No"}</span>
-                </div>
+            <button
+              type="button"
+              onClick={() => setActiveRecord(null)}
+              className="absolute right-5 top-5 rounded-xl p-2 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+              aria-label="Close detail drawer"
+            >
+              <X className="h-5 w-5" />
+            </button>
+
+            <div className="shrink-0 border-b px-6 pb-5 pt-7 text-center sm:px-8">
+              <h2 className="break-words px-8 text-xl font-bold leading-snug tracking-tight sm:text-2xl">
+                {type === "event" ? activeRecord.title : activeRecord.business_name}
+              </h2>
+              <div className="mt-2.5 flex flex-wrap items-center justify-center gap-2.5 text-xs text-muted-foreground">
+                <span className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-0.5 text-xs font-medium ${STATUS_STYLES[activeRecord.status].pill}`}>
+                  <span className={`h-1.5 w-1.5 rounded-full ${STATUS_STYLES[activeRecord.status].dot}`} aria-hidden="true" />
+                  <span>{WORKFLOW_STATUS_LABELS[activeRecord.status]}</span>
+                </span>
+                <span>Published: {activeRecord.is_published ? "Yes" : "No"}</span>
               </div>
-              <button
-                type="button"
-                onClick={() => setActiveRecord(null)}
-                className="rounded-md p-1.5 text-muted-foreground hover:bg-muted hover:text-foreground transition-colors shrink-0"
-                aria-label="Close detail drawer"
-              >
-                <X className="h-4 w-4" />
-              </button>
             </div>
 
-            <ImageUploader
-              type={type}
-              recordId={activeRecord.id}
-              imagePath={activeRecord.image_path}
-              storedImageUrl={activeRecord.stored_image_url}
-              externalImageUrl={activeRecord.image_url ?? null}
-              onUpdated={(upd) => {
-                setActiveRecord({ ...activeRecord, image_path: upd.image_path, stored_image_url: upd.stored_image_url });
-                refreshGrid();
-              }}
-            />
+            <div className="flex-1 space-y-6 overflow-y-auto overscroll-contain p-6 sm:p-8">
+              <ImageUploader
+                type={type}
+                recordId={activeRecord.id}
+                imagePath={activeRecord.image_path}
+                storedImageUrl={activeRecord.stored_image_url}
+                externalImageUrl={activeRecord.image_url ?? null}
+                onUpdated={(upd) => {
+                  setActiveRecord({ ...activeRecord, image_path: upd.image_path, stored_image_url: upd.stored_image_url });
+                  refreshGrid();
+                }}
+              />
 
-            <div className="space-y-3.5 text-xs">
-              <label className="block space-y-1.5">
-                <span className="font-medium text-foreground">{type === "event" ? "Title" : "Business Name"}</span>
-                <input
-                  value={(type === "event" ? activeRecord.title : activeRecord.business_name) ?? ""}
-                  onChange={(e) =>
-                    setActiveRecord(
-                      type === "event"
-                        ? { ...activeRecord, title: e.target.value }
-                        : { ...activeRecord, business_name: e.target.value }
-                    )
-                  }
-                  className="w-full rounded-md border bg-background px-3 py-2 text-base sm:text-sm"
-                />
-              </label>
-
-              <div className="grid grid-cols-2 gap-3">
-                <label className="block space-y-1.5">
-                  <span className="font-medium text-foreground">Workflow Status</span>
-                  <select
-                    value={activeRecord.status}
-                    onChange={(e) => setActiveRecord({ ...activeRecord, status: e.target.value as WorkflowStatus })}
-                    className="w-full rounded-md border bg-background px-3 py-2 text-base sm:text-sm"
-                  >
-                    {Object.entries(WORKFLOW_STATUS_LABELS).map(([k, label]) => (
-                      <option key={k} value={k}>{label}</option>
-                    ))}
-                  </select>
-                </label>
-
-                <label className="block space-y-1.5">
-                  <span className="font-medium text-foreground">Category</span>
-                  <select
-                    value={(type === "event" ? activeRecord.category : activeRecord.business_category) ?? ""}
+              <section className="space-y-4">
+                <h3 className="text-xs font-semibold uppercase tracking-[0.12em] text-muted-foreground">
+                  Core Details
+                </h3>
+                <label className="block space-y-2">
+                  <span className="text-sm font-semibold text-foreground">{type === "event" ? "Title" : "Business Name"}</span>
+                  <input
+                    value={(type === "event" ? activeRecord.title : activeRecord.business_name) ?? ""}
                     onChange={(e) =>
                       setActiveRecord(
                         type === "event"
-                          ? { ...activeRecord, category: e.target.value }
-                          : { ...activeRecord, business_category: e.target.value }
+                          ? { ...activeRecord, title: e.target.value }
+                          : { ...activeRecord, business_name: e.target.value }
                       )
                     }
-                    className="w-full rounded-md border bg-background px-3 py-2 text-base sm:text-sm"
-                  >
-                    {categories.map((c) => (
-                      <option key={c.slug} value={c.slug}>{c.label}</option>
-                    ))}
-                  </select>
-                </label>
-              </div>
-
-              <div className="grid grid-cols-2 gap-3">
-                <label className="block space-y-1.5">
-                  <span className="font-medium text-foreground">Suburb</span>
-                  <input
-                    value={activeRecord.suburb ?? ""}
-                    onChange={(e) => setActiveRecord({ ...activeRecord, suburb: e.target.value })}
-                    className="w-full rounded-md border bg-background px-3 py-2 text-base sm:text-sm"
+                    className="h-11 w-full rounded-xl border bg-background px-4 text-base sm:text-sm"
                   />
                 </label>
 
-                {type === "event" ? (
-                  <label className="block space-y-1.5">
-                    <span className="font-medium text-foreground">Venue</span>
+                <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
+                  <label className="block space-y-2">
+                    <span className="text-sm font-semibold text-foreground">Workflow Status</span>
+                    <select
+                      value={activeRecord.status}
+                      onChange={(e) => setActiveRecord({ ...activeRecord, status: e.target.value as WorkflowStatus })}
+                      className="h-11 w-full rounded-xl border bg-background px-4 text-base sm:text-sm"
+                    >
+                      {Object.entries(WORKFLOW_STATUS_LABELS).map(([k, label]) => (
+                        <option key={k} value={k}>{label}</option>
+                      ))}
+                    </select>
+                  </label>
+
+                  <label className="block space-y-2">
+                    <span className="text-sm font-semibold text-foreground">Category</span>
+                    <select
+                      value={(type === "event" ? activeRecord.category : activeRecord.business_category) ?? ""}
+                      onChange={(e) =>
+                        setActiveRecord(
+                          type === "event"
+                            ? { ...activeRecord, category: e.target.value }
+                            : { ...activeRecord, business_category: e.target.value }
+                        )
+                      }
+                      className="h-11 w-full rounded-xl border bg-background px-4 text-base sm:text-sm"
+                    >
+                      {categories.map((c) => (
+                        <option key={c.slug} value={c.slug}>{c.label}</option>
+                      ))}
+                    </select>
+                  </label>
+                </div>
+              </section>
+
+              <section className="space-y-4">
+                <h3 className="text-xs font-semibold uppercase tracking-[0.12em] text-muted-foreground">
+                  Location &amp; Links
+                </h3>
+                <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
+                  <label className="block space-y-2">
+                    <span className="text-sm font-semibold text-foreground">Suburb</span>
                     <input
-                      value={activeRecord.venue ?? ""}
-                      onChange={(e) => setActiveRecord({ ...activeRecord, venue: e.target.value })}
-                      className="w-full rounded-md border bg-background px-3 py-2 text-base sm:text-sm"
+                      value={activeRecord.suburb ?? ""}
+                      onChange={(e) => setActiveRecord({ ...activeRecord, suburb: e.target.value })}
+                      className="h-11 w-full rounded-xl border bg-background px-4 text-base sm:text-sm"
                     />
                   </label>
-                ) : (
-                  <label className="block space-y-1.5">
-                    <span className="font-medium text-foreground">Phone</span>
+
+                  {type === "event" ? (
+                    <label className="block space-y-2">
+                      <span className="text-sm font-semibold text-foreground">Venue</span>
+                      <input
+                        value={activeRecord.venue ?? ""}
+                        onChange={(e) => setActiveRecord({ ...activeRecord, venue: e.target.value })}
+                        className="h-11 w-full rounded-xl border bg-background px-4 text-base sm:text-sm"
+                      />
+                    </label>
+                  ) : (
+                    <label className="block space-y-2">
+                      <span className="text-sm font-semibold text-foreground">Phone</span>
+                      <input
+                        value={activeRecord.phone ?? ""}
+                        onChange={(e) => setActiveRecord({ ...activeRecord, phone: e.target.value })}
+                        className="h-11 w-full rounded-xl border bg-background px-4 text-base sm:text-sm"
+                      />
+                    </label>
+                  )}
+                </div>
+
+                <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
+                  <label className="block space-y-2">
+                    <span className="text-sm font-semibold text-foreground">Source URL</span>
                     <input
-                      value={activeRecord.phone ?? ""}
-                      onChange={(e) => setActiveRecord({ ...activeRecord, phone: e.target.value })}
-                      className="w-full rounded-md border bg-background px-3 py-2 text-base sm:text-sm"
+                      value={activeRecord.source_url ?? ""}
+                      onChange={(e) => setActiveRecord({ ...activeRecord, source_url: e.target.value })}
+                      className="h-11 w-full rounded-xl border bg-background px-4 text-base sm:text-sm"
                     />
                   </label>
-                )}
-              </div>
 
-              <label className="block space-y-1.5">
-                <span className="font-medium text-foreground">Source URL</span>
-                <input
-                  value={activeRecord.source_url ?? ""}
-                  onChange={(e) => setActiveRecord({ ...activeRecord, source_url: e.target.value })}
-                  className="w-full rounded-md border bg-background px-3 py-2 text-base sm:text-sm"
-                />
-              </label>
+                  <label className="block space-y-2">
+                    <span className="text-sm font-semibold text-foreground">External Image URL</span>
+                    <input
+                      value={activeRecord.image_url ?? ""}
+                      onChange={(e) => setActiveRecord({ ...activeRecord, image_url: e.target.value })}
+                      className="h-11 w-full rounded-xl border bg-background px-4 text-base sm:text-sm"
+                    />
+                  </label>
+                </div>
+              </section>
 
-              <label className="block space-y-1.5">
-                <span className="font-medium text-foreground">External Image URL</span>
-                <input
-                  value={activeRecord.image_url ?? ""}
-                  onChange={(e) => setActiveRecord({ ...activeRecord, image_url: e.target.value })}
-                  className="w-full rounded-md border bg-background px-3 py-2 text-base sm:text-sm"
-                />
-              </label>
+              <section className="space-y-4">
+                <h3 className="text-xs font-semibold uppercase tracking-[0.12em] text-muted-foreground">
+                  Copy &amp; Review Notes
+                </h3>
+                <label className="block space-y-2">
+                  <span className="text-sm font-semibold text-foreground">Description</span>
+                  <textarea
+                    rows={4}
+                    value={activeRecord.description ?? ""}
+                    onChange={(e) => setActiveRecord({ ...activeRecord, description: e.target.value })}
+                    className="w-full rounded-xl border bg-background px-4 py-3 text-base leading-relaxed sm:text-sm"
+                  />
+                </label>
 
-              <label className="block space-y-1.5">
-                <span className="font-medium text-foreground">Description</span>
-                <textarea
-                  rows={3}
-                  value={activeRecord.description ?? ""}
-                  onChange={(e) => setActiveRecord({ ...activeRecord, description: e.target.value })}
-                  className="w-full rounded-md border bg-background px-3 py-2 text-base sm:text-sm leading-relaxed"
-                />
-              </label>
-
-              <label className="block space-y-1.5">
-                <span className="font-medium text-foreground">Review Notes</span>
-                <textarea
-                  rows={2}
-                  value={activeRecord.review_notes ?? ""}
-                  onChange={(e) => setActiveRecord({ ...activeRecord, review_notes: e.target.value })}
-                  className="w-full rounded-md border bg-background px-3 py-2 text-base sm:text-sm leading-relaxed"
-                />
-              </label>
+                <label className="block space-y-2">
+                  <span className="text-sm font-semibold text-foreground">Review Notes</span>
+                  <textarea
+                    rows={3}
+                    value={activeRecord.review_notes ?? ""}
+                    onChange={(e) => setActiveRecord({ ...activeRecord, review_notes: e.target.value })}
+                    className="w-full rounded-xl border bg-background px-4 py-3 text-base leading-relaxed sm:text-sm"
+                  />
+                </label>
+              </section>
 
               {activeRecord.is_published && activeRecord.published_url && (
-                <div className="rounded-lg border border-emerald-300 bg-emerald-50/50 dark:bg-emerald-950/30 p-3">
-                  <p className="font-medium text-emerald-800 dark:text-emerald-300">Published to Neighbourhood Voice</p>
-                  <a href={activeRecord.published_url} target="_blank" rel="noreferrer" className="text-primary hover:underline break-all mt-0.5 block">
+                <div className="rounded-2xl border border-emerald-300 bg-emerald-50/50 p-4 text-xs dark:bg-emerald-950/30">
+                  <p className="font-semibold text-emerald-800 dark:text-emerald-300">Published to Neighbourhood Voice</p>
+                  <a href={activeRecord.published_url} target="_blank" rel="noreferrer" className="mt-1 block break-all text-primary hover:underline">
                     {activeRecord.published_url}
                   </a>
                 </div>
               )}
               {activeRecord.last_publish_error && (
-                <p className="text-rose-600 dark:text-rose-400">Last publish error: {activeRecord.last_publish_error}</p>
+                <p className="text-xs font-medium text-rose-600 dark:text-rose-400">Last publish error: {activeRecord.last_publish_error}</p>
               )}
             </div>
 
-            <div className="flex flex-wrap items-center gap-2 pt-3 border-t">
-              <button type="submit" disabled={saving} className="rounded-md bg-primary px-4 py-2 text-xs font-medium text-primary-foreground shadow-sm hover:opacity-90">
-                {saving ? "Saving..." : "Save Changes"}
+            <div className="flex shrink-0 flex-wrap items-center justify-end gap-3 border-t bg-card px-6 py-4 sm:px-8">
+              <button type="button" onClick={() => setActiveRecord(null)} className="h-11 rounded-xl border px-6 text-sm font-medium transition-colors hover:bg-muted">
+                Close
               </button>
               {activeRecord.status === "ready_to_publish" && !activeRecord.is_published && (
                 <button
                   type="button"
                   onClick={() => handlePublishToNV(activeRecord.id)}
-                  className="inline-flex items-center gap-1.5 rounded-md border bg-card px-3.5 py-2 text-xs font-medium text-emerald-700 dark:text-emerald-400 hover:bg-emerald-50 dark:hover:bg-emerald-950/40"
+                  className="inline-flex h-11 items-center gap-2 rounded-xl border bg-card px-5 text-sm font-medium text-emerald-700 transition-colors hover:bg-emerald-50 dark:text-emerald-400 dark:hover:bg-emerald-950/40"
                 >
-                  <Globe className="h-3.5 w-3.5" aria-hidden="true" />
+                  <Globe className="h-4 w-4" aria-hidden="true" />
                   <span>Publish to NV</span>
                 </button>
               )}
-              <button type="button" onClick={() => setActiveRecord(null)} className="rounded-md border px-4 py-2 text-xs font-medium hover:bg-muted">
-                Close
+              <button type="submit" disabled={saving} className="h-11 rounded-xl bg-primary px-6 text-sm font-semibold text-primary-foreground shadow-sm transition-opacity hover:opacity-90 disabled:opacity-50">
+                {saving ? "Saving..." : "Save Changes"}
               </button>
             </div>
           </form>
