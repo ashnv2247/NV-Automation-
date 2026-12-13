@@ -3,6 +3,7 @@
 import { FormEvent, useState } from "react";
 import { useRouter } from "next/navigation";
 import { getSupabaseBrowserClient } from "@/lib/database/supabase-browser";
+import { HiveLogo } from "@/components/brand/hive-logo";
 
 export default function LoginPage() {
   const router = useRouter();
@@ -32,7 +33,14 @@ export default function LoginPage() {
 
   return <main className="min-h-screen grid place-items-center bg-background px-4">
     <form onSubmit={signIn} className="w-full max-w-sm rounded-xl border bg-card p-7 shadow-sm space-y-5">
-      <div><p className="text-xs font-semibold uppercase tracking-wider text-primary">Neighbourhood Voice</p><h1 className="mt-2 text-2xl font-semibold">Operations sign in</h1><p className="mt-1 text-sm text-muted-foreground">Use your assigned operator account.</p></div>
+      <div className="flex items-center gap-3">
+        <HiveLogo className="h-10 w-10 shrink-0 shadow-sm rounded-xl" />
+        <div>
+          <p className="text-xs font-semibold uppercase tracking-wider text-primary">Hive - NV Operator</p>
+          <h1 className="text-xl font-semibold">Operations sign in</h1>
+        </div>
+      </div>
+      <p className="text-sm text-muted-foreground">Use your assigned operator account.</p>
       <label className="block text-sm font-medium">Email<input className="mt-1 w-full rounded-md border bg-background px-3 py-2" type="email" required autoComplete="username" value={email} onChange={e => setEmail(e.target.value)} /></label>
       <label className="block text-sm font-medium">Password<input className="mt-1 w-full rounded-md border bg-background px-3 py-2" type="password" required autoComplete="current-password" value={password} onChange={e => setPassword(e.target.value)} /></label>
       {error && <p role="alert" className="text-sm text-destructive">{error}</p>}

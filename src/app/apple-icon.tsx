@@ -17,17 +17,24 @@ export default function AppleIcon() {
           borderRadius: 42
         }}
       >
-        <svg width="112" height="112" viewBox="0 0 64 64" fill="none">
+        <svg width="116" height="116" viewBox="0 0 64 64" fill="none">
           <path
-            d="M17 20H39C42.866 20 46 23.134 46 27V31M47 44H25C21.134 44 18 40.866 18 37V33"
+            d="M32 10L51.0526 21V43L32 54L12.9474 43V21L32 10Z"
             stroke="#FFFFFF"
-            strokeWidth="4.5"
-            strokeLinecap="round"
+            strokeWidth="4"
             strokeLinejoin="round"
           />
-          <circle cx="17" cy="20" r="6" fill="#FFFFFF" />
-          <circle cx="47" cy="44" r="6" fill="#FFFFFF" />
-          <rect x="26" y="26" width="12" height="12" rx="3.5" fill="#FFFFFF" />
+          <path
+            d="M32 10V24M51.0526 43L39 36M12.9474 43L25 36"
+            stroke="#FFFFFF"
+            strokeWidth="3.5"
+            strokeLinecap="round"
+          />
+          <path
+            d="M32 23L39.7942 27.5V36.5L32 41L24.2058 36.5V27.5L32 23Z"
+            fill="#FFFFFF"
+          />
+          <circle cx="32" cy="32" r="3" fill="#E34E2F" />
         </svg>
       </div>
     ),

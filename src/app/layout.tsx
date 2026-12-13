@@ -6,8 +6,8 @@ import { AppProviders } from "@/components/providers/app-providers";
 const inter = Inter({ subsets: ["latin"] });
 
 export const metadata: Metadata = {
-  title: "Muse Ops Platform — Neighbourhood Voice",
-  description: "Centralized AI Agent Operations Management Platform (Phase 1)"
+  title: "Hive - NV Operator",
+  description: "Hive - NV Operator — Centralized AI Agent Operations Management Platform"
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {

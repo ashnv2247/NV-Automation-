@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
+import { HiveLogo } from "@/components/brand/hive-logo";
 import {
   Activity,
   BookOpen,
@@ -213,13 +214,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           </button>
 
           <Link href="/dashboard" className="flex min-w-0 items-center gap-2.5 pl-0.5">
-            <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-primary text-sm font-bold tracking-tight text-white shadow-sm">
-              NV
-            </span>
+            <HiveLogo className="h-9 w-9 shrink-0 shadow-sm rounded-xl" />
             <span className="hidden min-w-0 text-sm font-semibold tracking-tight text-foreground sm:block">
-              Neighbourhood Voice
+              Hive - NV Operator
               <span className="block text-[10px] font-medium uppercase tracking-[0.16em] text-muted-foreground">
-                Operations
+                Neighbourhood Voice
               </span>
             </span>
           </Link>
