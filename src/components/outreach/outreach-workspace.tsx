@@ -396,14 +396,14 @@ const columns = useMemo<ColDef<Row>[]>(() => {
     finally { setBusy(false); }
   }
   async function archive() {
-    if (!selected || !window.confirm(`Archive this ${resource.slice(0,-1)}?`)) return;
+    if (!selected) return;
     setBusy(true); setFailure("");
     try { await api(base, { method: "DELETE", body: JSON.stringify({ id: selected.id }) }); setSelected(null); setDraft(null); setMessage("Record archived."); await client.invalidateQueries({ queryKey: ["outreach"] }); }
     catch (error) { setFailure(error instanceof Error ? error.message : "Archive failed."); }
     finally { setBusy(false); }
   }
   async function revokeSuppression() {
-    if (!selected || !window.confirm("Revoke this suppression? This may allow the address into a future audience.")) return;
+    if (!selected) return;
     setBusy(true); setFailure("");
     try {
       await api("/api/ops/outreach/suppression-revoke", { method: "POST", body: JSON.stringify({ id: selected.id }) });

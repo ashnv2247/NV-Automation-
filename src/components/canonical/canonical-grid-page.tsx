@@ -250,7 +250,6 @@ export function CanonicalGridPage({
   async function handleBulkAction(targetStatus: WorkflowStatus) {
     if (selectedIds.length === 0) return;
     const label = WORKFLOW_STATUS_LABELS[targetStatus];
-    if (!window.confirm(`Move ${selectedIds.length} selected ${type}(s) to "${label}"?`)) return;
 
     setFeedbackBanner(null);
     const res = await fetch("/api/ops/canonical", {
