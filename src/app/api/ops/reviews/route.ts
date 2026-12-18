@@ -1,31 +1,30 @@
 import { z } from "zod";
 import { apiError, apiSuccess, createRequestId, parseJsonBody } from "@/lib/api/response";
-import { approveContentItem, rejectContentItem, requestChangesOnContentItem, startUnderReview } from "@/modules/approvals/approvals.service";
 import { getActiveHumanOperator } from "@/modules/auth/auth.service";
-import { listContentItems } from "@/modules/content/content.service";
-import { ensurePublicationJobForApprovedItem } from "@/modules/publishing/publishing.service";
+import { listQaQueue, recordQaDecision } from "@/modules/canonical/qa.service";
+import { QaStatus } from "@/modules/canonical/workflow";
+import { Stage2ContentType } from "@/modules/media/cloudinary.service";
+import { requirePermission } from "@/modules/permissions/permissions.service";
 
 export async function GET(request: Request) {
   const requestId = createRequestId();
   try {
     await getActiveHumanOperator(request);
     const url = new URL(request.url);
-    const status = url.searchParams.get("status") ?? undefined;
-    const all = listContentItems({ pageSize: 100 });
-    const queue = status
-      ? all.items.filter((i) => i.item.review_status === status)
-      : all.items.filter((i) => ["submitted", "under_review", "changes_requested"].includes(i.item.review_status));
-    return apiSuccess({ items: queue, total: queue.length }, 200, requestId);
+    const type = (url.searchParams.get("type") ?? "all") as Stage2ContentType | "all";
+    const qaStatus = (url.searchParams.get("qa_status") ?? "all") as QaStatus | "all";
+    const items = await listQaQueue({ type, qa_status: qaStatus });
+    return apiSuccess({ items, total: items.length }, 200, requestId);
   } catch (err) {
     return apiError(err, requestId);
   }
 }
 
 const reviewActionSchema = z.object({
-  content_item_id: z.string().uuid(),
-  action: z.enum(["start_review", "approve", "reject", "request_changes"]),
-  feedback: z.string().optional(),
-  rejection_reason: z.string().optional()
+  type: z.enum(["event", "business", "offer"]),
+  id: z.string().uuid(),
+  action: z.enum(["approve", "reject", "request_changes"]),
+  notes: z.string().optional()
 });
 
 export async function POST(request: Request) {
@@ -33,20 +32,13 @@ export async function POST(request: Request) {
   try {
     const actor = await getActiveHumanOperator(request);
     const body = reviewActionSchema.parse(await parseJsonBody(request));
+    requirePermission(actor, body.type === "event" ? "events.review" : "businesses.review");
 
-    let result;
-    if (body.action === "start_review") {
-      result = startUnderReview(body.content_item_id, actor);
-    } else if (body.action === "approve") {
-      result = await approveContentItem(body.content_item_id, actor, body.feedback, (item, rev) => {
-        ensurePublicationJobForApprovedItem(item, rev, actor);
-      });
-    } else if (body.action === "reject") {
-      result = await rejectContentItem(body.content_item_id, actor, body.rejection_reason ?? "");
-    } else {
-      result = await requestChangesOnContentItem(body.content_item_id, actor, body.feedback ?? "");
-    }
-
+    const result = await recordQaDecision(body.type, body.id, body.action, body.notes, {
+      id: actor.id,
+      type: "human",
+      label: actor.name
+    });
     return apiSuccess(result, 200, requestId);
   } catch (err) {
     return apiError(err, requestId);

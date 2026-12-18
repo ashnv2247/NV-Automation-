@@ -5,7 +5,7 @@ import { ROLE_PERMISSION_MAP } from "@/lib/database/seed-data";
 import { UnauthorizedError } from "@/lib/errors";
 import { hashAgentSecret } from "@/lib/security/crypto";
 import { checkRateLimit } from "@/lib/security/rate-limit";
-import { AuthenticatedActor, RoleName } from "@/types/domain";
+import { AuthenticatedActor, PermissionKey, RoleName } from "@/types/domain";
 
 /**
  * Authenticates an external AI agent using Bearer machine credentials.
@@ -66,7 +66,74 @@ export function authenticateAgentBearerHeader(authHeader: string | null): Extrac
 }
 
 export async function authenticateAgentFromRequest(request: Request): Promise<Extract<AuthenticatedActor, { type: "agent" }>> {
-  return authenticateAgentBearerHeader(request.headers.get("authorization"));
+  const authHeader = request.headers.get("authorization");
+  if (!authHeader || !authHeader.startsWith("Bearer ")) {
+    throw new UnauthorizedError("MISSING_CREDENTIALS", "Authorization: Bearer <agent_api_key> header is required.");
+  }
+  const token = authHeader.slice("Bearer ".length).trim();
+  if (!token) {
+    throw new UnauthorizedError("MISSING_CREDENTIALS", "Agent API key is empty.");
+  }
+
+  if (process.env.NEXT_PUBLIC_SUPABASE_URL && process.env.SUPABASE_SERVICE_ROLE_KEY) {
+    const sb = getSupabaseAdmin();
+    const tokenHash = hashAgentSecret(token);
+    const { data: cred } = await sb
+      .from("agent_credentials")
+      .select("id, agent_id, expires_at, revoked_at")
+      .eq("secret_hash", tokenHash)
+      .maybeSingle();
+
+    if (cred) {
+      if (cred.revoked_at) {
+        throw new UnauthorizedError("REVOKED_CREDENTIALS", "This agent API key has been revoked.");
+      }
+      if (cred.expires_at && new Date(cred.expires_at).getTime() <= Date.now()) {
+        throw new UnauthorizedError("EXPIRED_CREDENTIALS", "This agent API key has expired.");
+      }
+      const { data: agent } = await sb
+        .from("agents")
+        .select("id, agent_code, name, workflow_id, status, workflows(code)")
+        .eq("id", cred.agent_id)
+        .maybeSingle();
+
+      if (!agent) {
+        throw new UnauthorizedError("INVALID_CREDENTIALS", "Associated agent identity was not found.");
+      }
+      if (agent.status !== "active") {
+        throw new UnauthorizedError("AGENT_DISABLED", `Agent ${agent.agent_code} is currently disabled.`);
+      }
+
+      const { data: permRows } = await sb
+        .from("agent_permissions")
+        .select("permissions(name)")
+        .eq("agent_id", agent.id);
+      const permissions = (permRows ?? [])
+        .map((r) => (r.permissions as unknown as { name?: PermissionKey } | null)?.name)
+        .filter((p): p is PermissionKey => Boolean(p));
+
+      checkRateLimit(`agent:${agent.id}`);
+      const now = new Date().toISOString();
+      await Promise.all([
+        sb.from("agent_credentials").update({ last_used_at: now }).eq("id", cred.id),
+        sb.from("agents").update({ last_seen_at: now, last_activity_at: now }).eq("id", agent.id)
+      ]);
+
+      const wf = agent.workflows as unknown as { code?: "W01" | "W04B" } | null;
+      return {
+        type: "agent",
+        id: agent.id,
+        agent_code: agent.agent_code,
+        name: agent.name,
+        workflow_id: agent.workflow_id,
+        workflow_code: wf?.code ?? "W01",
+        credential_id: cred.id,
+        permissions
+      };
+    }
+  }
+
+  return authenticateAgentBearerHeader(authHeader);
 }
 
 /** Resolves a verified Supabase Auth user to a persistent operator profile. */

@@ -8,7 +8,8 @@ import {
   StorageProvider,
   uploadPermanentImage
 } from "@/modules/media/cloudinary.service";
-import { ChannelStatus, PreparationStatus, PublishingChannel, WorkflowStatus } from "./workflow";
+import { extractQaDecision, invalidateQaInDraft } from "./qa.service";
+import { ChannelStatus, PreparationStatus, PublishingChannel, QaDecisionRecord, WorkflowStatus } from "./workflow";
 
 export interface Stage2Record {
   id: string;
@@ -165,14 +166,14 @@ export function assessRecordReadiness(
     const lower = externalUrl.toLowerCase();
     if (TEMP_IMAGE_HOST_PATTERNS.some((p) => lower.includes(p)) || lower.includes("token=")) {
       image_status = "temporary_url";
-      issues.push("Image relies on a temporary or signed external URL and must be imported into permanent storage.");
+      warnings.push("Optional: Image relies on a temporary or signed external URL; importing into permanent Cloudinary storage is recommended.");
     } else {
       image_status = "external_only";
       warnings.push("Optional: External image URL has not been imported into permanent Cloudinary storage yet.");
     }
   } else {
     image_status = "missing";
-    issues.push("Image is missing.");
+    warnings.push("Optional: Image is missing (content can still be committed and published without a Cloudinary image).");
   }
 
   const now = Date.now();
@@ -212,9 +213,8 @@ export function assessRecordReadiness(
     }
   }
 
-  const hasUsableImage = hasPermanentImage || image_status === "external_only";
   const completeness: "complete" | "incomplete" =
-    title.length >= 3 && desc.length >= 25 && hasUsableImage && issues.length === 0
+    title.length >= 3 && desc.length >= 25 && issues.length === 0
       ? "complete"
       : "incomplete";
 
@@ -280,7 +280,7 @@ export async function listApprovedForPreparation(filter: Stage2Filter = {}) {
   const types: Stage2ContentType[] =
     !filter.type || filter.type === "all" ? ["event", "business", "offer"] : [filter.type];
 
-  const rows: Array<Stage2Record & { readiness: ReadinessAssessment }> = [];
+  const rows: Array<Stage2Record & { readiness: ReadinessAssessment; qa: QaDecisionRecord }> = [];
 
   for (const t of types) {
     let query = sb
@@ -328,7 +328,8 @@ export async function listApprovedForPreparation(filter: Stage2Filter = {}) {
       }
       if (filter.image_availability === "missing" && readiness.image_status !== "missing") continue;
       if (filter.completeness && readiness.completeness !== filter.completeness) continue;
-      rows.push({ ...r, readiness });
+      const qa = extractQaDecision(r.preparation_draft, r.preparation_version ?? 0);
+      rows.push({ ...r, readiness, qa });
     }
   }
 
@@ -370,6 +371,7 @@ export async function inspectStage2Record(type: Stage2ContentType, id: string) {
     previous_image: (original.image_url as string | null) ?? null,
     proposed_image: row.permanent_image_url ?? row.image_url ?? null,
     readiness,
+    qa: extractQaDecision(row.preparation_draft, row.preparation_version ?? 0),
     assets: assets ?? [],
     channel_statuses: {
       website: row.website_status,
@@ -493,6 +495,15 @@ export async function updatePreparationDraft(
     if (ALLOWED_DRAFT_FIELDS.has(k)) sanitized[k] = v;
   }
 
+  const prevQa = extractQaDecision(existing.preparation_draft, existing.preparation_version ?? 0);
+  const qaWasApproved = prevQa.status === "approved";
+  if (qaWasApproved) {
+    const inv = invalidateQaInDraft(existing.preparation_draft, "Draft modified in Stage 2");
+    if (inv && inv._qa) {
+      sanitized._qa = inv._qa;
+    }
+  }
+
   const sb = getSupabaseAdmin();
   const { data, error } = await sb.rpc("update_preparation_draft", {
     p_content_type: type,
@@ -510,9 +521,17 @@ export async function updatePreparationDraft(
   }
 
   await writeStage2Audit(actorLabel, "stage2.draft_updated", type, id, {
-    fields: Object.keys(sanitized),
-    version: (data as Stage2Record).preparation_version
+    fields: Object.keys(sanitized).filter((k) => k !== "_qa"),
+    version: (data as Stage2Record).preparation_version,
+    outcome: "success"
   });
+  if (qaWasApproved) {
+    await writeStage2Audit(actorLabel, "qa.invalidated", type, id, {
+      version: (data as Stage2Record).preparation_version,
+      reason: "Draft modified in Stage 2",
+      outcome: "success"
+    });
+  }
   return { ...(data as Omit<Stage2Record, "content_type">), content_type: type };
 }
 

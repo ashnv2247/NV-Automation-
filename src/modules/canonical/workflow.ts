@@ -22,6 +22,25 @@ export type ChannelStatus =
   | "failed"
   | "archived";
 
+export type QaStatus = "pending_qa" | "approved" | "rejected" | "needs_revision";
+
+export const QA_STATUS_LABELS: Record<QaStatus, string> = {
+  pending_qa: "Pending QA",
+  approved: "QA Approved",
+  rejected: "QA Rejected",
+  needs_revision: "Needs Revision"
+};
+
+export interface QaDecisionRecord {
+  status: QaStatus;
+  version: number;
+  reviewed_at: string | null;
+  reviewed_by: string | null;
+  notes: string | null;
+  invalidated_at?: string | null;
+  invalidated_reason?: string | null;
+}
+
 export const PREPARATION_STATUS_LABELS: Record<PreparationStatus, string> = {
   pending: "Pending",
   in_progress: "In Progress",

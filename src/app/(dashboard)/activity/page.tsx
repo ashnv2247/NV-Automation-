@@ -12,14 +12,31 @@ interface AuditEntry {
   action: string;
   resource_type: string;
   resource_id: string | null;
+  before_data?: Record<string, unknown> | null;
+  after_data?: Record<string, unknown> | null;
+  metadata?: Record<string, unknown>;
   created_at: string;
 }
 
 const columns: ColDef<AuditEntry>[] = [
-  { field: "created_at", headerName: "Timestamp", minWidth: 190, valueFormatter: p => p.value ? new Date(String(p.value)).toLocaleString() : "" },
-  { field: "actor_label", headerName: "Actor", minWidth: 170, flex: 1, cellRenderer: (p: { data?: AuditEntry }) => p.data ? `${p.data.actor_label} (${p.data.actor_type})` : "" },
-  { field: "action", headerName: "Action", minWidth: 190, flex: 1 },
-  { field: "resource_type", headerName: "Resource", minWidth: 180, flex: 1, cellRenderer: (p: { data?: AuditEntry }) => p.data ? `${p.data.resource_type}${p.data.resource_id ? ` · ${p.data.resource_id.slice(0, 8)}` : ""}` : "" }
+  { field: "created_at", headerName: "Timestamp", minWidth: 185, valueFormatter: p => p.value ? new Date(String(p.value)).toLocaleString() : "" },
+  { field: "actor_label", headerName: "Actor", minWidth: 165, flex: 1, cellRenderer: (p: { data?: AuditEntry }) => p.data ? `${p.data.actor_label} (${p.data.actor_type})` : "" },
+  { field: "action", headerName: "Action", minWidth: 180, flex: 1 },
+  {
+    headerName: "Transition / Outcome",
+    minWidth: 210,
+    flex: 1.2,
+    cellRenderer: (p: { data?: AuditEntry }) => {
+      if (!p.data) return "";
+      const prev = p.data.before_data?.status ? String(p.data.before_data.status) : null;
+      const next = p.data.after_data?.status ? String(p.data.after_data.status) : null;
+      const outcome = p.data.metadata?.outcome ? String(p.data.metadata.outcome) : null;
+      const err = p.data.metadata?.failure_reason ? String(p.data.metadata.failure_reason) : null;
+      const parts = [prev && next ? `${prev} → ${next}` : next ?? prev, outcome, err].filter(Boolean);
+      return parts.join(" · ") || "—";
+    }
+  },
+  { field: "resource_type", headerName: "Resource", minWidth: 165, flex: 1, cellRenderer: (p: { data?: AuditEntry }) => p.data ? `${p.data.resource_type}${p.data.resource_id ? ` · ${p.data.resource_id.slice(0, 8)}` : ""}` : "" }
 ];
 
 export default function ActivityPage() {

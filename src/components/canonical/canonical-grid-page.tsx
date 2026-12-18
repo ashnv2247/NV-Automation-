@@ -180,6 +180,7 @@ export function CanonicalGridPage({
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [feedbackBanner, setFeedbackBanner] = useState<string | null>(null);
   const [activeRecord, setActiveRecord] = useState<GenericRecord | null>(null);
+  const [modalError, setModalError] = useState<string | null>(null);
   const [createOpen, setCreateOpen] = useState(false);
 
   // Create form state
@@ -230,13 +231,20 @@ export function CanonicalGridPage({
       if (search) params.set("search", search);
       const res = await fetch(`/api/ops/canonical?${params.toString()}`);
       const json = await res.json();
-      if (!json.success) throw new Error(json.error?.message || "Failed to load records");
+      if (!res.ok || !json.success) throw new Error(json.error?.message || "Failed to load records");
       return json.data;
     }
   });
 
   async function refreshGrid() {
-    await queryClient.invalidateQueries({ queryKey: ["canonical", type] });
+    await Promise.all([
+      queryClient.invalidateQueries({ queryKey: ["canonical"] }),
+      queryClient.invalidateQueries({ queryKey: ["stage2-list"] }),
+      queryClient.invalidateQueries({ queryKey: ["stage2-batches"] }),
+      queryClient.invalidateQueries({ queryKey: ["ops-review-queue"] }),
+      queryClient.invalidateQueries({ queryKey: ["ops-dashboard"] }),
+      queryClient.invalidateQueries({ queryKey: ["ops-audit"] })
+    ]);
   }
 
   async function handleBulkAction(targetStatus: WorkflowStatus) {
@@ -256,21 +264,33 @@ export function CanonicalGridPage({
       })
     });
     const json = await res.json();
-    if (!json.success) {
-      setFeedbackBanner(json.error?.message || "Bulk update failed.");
+    if (!res.ok || !json.success) {
+      setFeedbackBanner(`Error: ${json.error?.message || "Bulk update failed."}`);
       return;
     }
 
     const r = json.data as {
       updated_count: number;
       skipped_count: number;
+      failed_count?: number;
       skipped: Array<{ title: string; reason: string }>;
+      failed?: Array<{ title: string; reason: string }>;
     };
     const skipMsg =
       r.skipped_count > 0
         ? ` (${r.skipped_count} skipped: ${r.skipped.map((s) => `${s.title}: ${s.reason}`).join("; ")})`
         : "";
-    setFeedbackBanner(`Updated ${r.updated_count} record(s) to "${label}".${skipMsg}`);
+    const failMsg =
+      (r.failed_count ?? 0) > 0
+        ? ` (${r.failed_count} failed: ${(r.failed ?? []).map((f) => `${f.title}: ${f.reason}`).join("; ")})`
+        : "";
+
+    if (r.updated_count === 0) {
+      setFeedbackBanner(`Error: No records were updated to "${label}".${skipMsg}${failMsg}`);
+      return;
+    }
+
+    setFeedbackBanner(`Updated ${r.updated_count} record(s) to "${label}".${skipMsg}${failMsg}`);
     setSelectedIds([]);
     gridRef.current?.api?.deselectAll();
     await refreshGrid();
@@ -346,6 +366,7 @@ export function CanonicalGridPage({
     if (!activeRecord) return;
     setSaving(true);
     setFeedbackBanner(null);
+    setModalError(null);
     try {
       const res = await fetch("/api/ops/canonical", {
         method: "PATCH",
@@ -358,8 +379,10 @@ export function CanonicalGridPage({
         })
       });
       const json = await res.json();
-      if (!json.success) {
-        setFeedbackBanner(json.error?.message || "Save failed.");
+      if (!res.ok || !json.success) {
+        const msg = json.error?.message || "Save failed.";
+        setModalError(msg);
+        setFeedbackBanner(`Error: ${msg}`);
         return;
       }
       setActiveRecord(json.data);
@@ -372,14 +395,17 @@ export function CanonicalGridPage({
 
   async function handlePublishToNV(recordId: string) {
     setFeedbackBanner(null);
+    setModalError(null);
     const res = await fetch("/api/ops/canonical", {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ action: "publish_nv", type, id: recordId })
     });
     const json = await res.json();
-    if (!json.success) {
-      setFeedbackBanner(`Publish failed: ${json.error?.message}`);
+    if (!res.ok || !json.success) {
+      const msg = `Publish failed: ${json.error?.message || "Unknown error"}`;
+      setModalError(msg);
+      setFeedbackBanner(msg);
       await refreshGrid();
       return;
     }
@@ -403,7 +429,12 @@ export function CanonicalGridPage({
         return (
           <button
             type="button"
-            onClick={() => p.data && setActiveRecord(p.data)}
+            onClick={() => {
+              if (p.data) {
+                setModalError(null);
+                setActiveRecord(p.data);
+              }
+            }}
             className="group flex w-full items-center gap-3 py-1 text-left"
             title={label}
           >
@@ -613,7 +644,10 @@ export function CanonicalGridPage({
           <div className="flex items-center gap-1.5">
             <button
               type="button"
-              onClick={() => setActiveRecord(rec)}
+              onClick={() => {
+                setModalError(null);
+                setActiveRecord(rec);
+              }}
               className="inline-flex items-center gap-1 rounded-xl border border-primary/40 bg-card px-3 py-1.5 text-xs font-semibold text-primary transition-colors hover:bg-primary/5"
             >
               <span>Edit</span>
@@ -1049,6 +1083,11 @@ export function CanonicalGridPage({
             </div>
 
             <div className="flex-1 space-y-6 overflow-y-auto overscroll-contain p-6 sm:p-8">
+              {modalError && (
+                <div role="alert" className="rounded-xl border border-rose-300 bg-rose-50/80 px-4 py-3 text-xs font-medium text-rose-800 dark:bg-rose-950/40 dark:text-rose-200">
+                  {modalError}
+                </div>
+              )}
               <ImageUploader
                 type={type}
                 recordId={activeRecord.id}
@@ -1088,9 +1127,11 @@ export function CanonicalGridPage({
                       onChange={(e) => setActiveRecord({ ...activeRecord, status: e.target.value as WorkflowStatus })}
                       className="h-11 w-full rounded-xl border bg-background px-4 text-base sm:text-sm"
                     >
-                      {Object.entries(WORKFLOW_STATUS_LABELS).map(([k, label]) => (
-                        <option key={k} value={k}>{label}</option>
-                      ))}
+                      {Object.entries(WORKFLOW_STATUS_LABELS)
+                        .filter(([k]) => k === activeRecord.status || isValidTransition(activeRecord.status, k as WorkflowStatus))
+                        .map(([k, label]) => (
+                          <option key={k} value={k}>{label}</option>
+                        ))}
                     </select>
                   </label>
 
@@ -1130,23 +1171,76 @@ export function CanonicalGridPage({
                   </label>
 
                   {type === "event" ? (
-                    <label className="block space-y-2">
-                      <span className="text-sm font-semibold text-foreground">Venue</span>
-                      <input
-                        value={activeRecord.venue ?? ""}
-                        onChange={(e) => setActiveRecord({ ...activeRecord, venue: e.target.value })}
-                        className="h-11 w-full rounded-xl border bg-background px-4 text-base sm:text-sm"
-                      />
-                    </label>
+                    <>
+                      <label className="block space-y-2">
+                        <span className="text-sm font-semibold text-foreground">Venue</span>
+                        <input
+                          value={activeRecord.venue ?? ""}
+                          onChange={(e) => setActiveRecord({ ...activeRecord, venue: e.target.value })}
+                          className="h-11 w-full rounded-xl border bg-background px-4 text-base sm:text-sm"
+                        />
+                      </label>
+                      <label className="block space-y-2">
+                        <span className="text-sm font-semibold text-foreground">Address</span>
+                        <input
+                          value={activeRecord.address ?? ""}
+                          onChange={(e) => setActiveRecord({ ...activeRecord, address: e.target.value })}
+                          className="h-11 w-full rounded-xl border bg-background px-4 text-base sm:text-sm"
+                        />
+                      </label>
+                      <label className="block space-y-2">
+                        <span className="text-sm font-semibold text-foreground">Ticket / Registration URL</span>
+                        <input
+                          value={activeRecord.ticket_url ?? ""}
+                          onChange={(e) => setActiveRecord({ ...activeRecord, ticket_url: e.target.value })}
+                          className="h-11 w-full rounded-xl border bg-background px-4 text-base sm:text-sm"
+                        />
+                      </label>
+                      <label className="block space-y-2">
+                        <span className="text-sm font-semibold text-foreground">Organizer</span>
+                        <input
+                          value={activeRecord.organizer ?? ""}
+                          onChange={(e) => setActiveRecord({ ...activeRecord, organizer: e.target.value })}
+                          className="h-11 w-full rounded-xl border bg-background px-4 text-base sm:text-sm"
+                        />
+                      </label>
+                    </>
                   ) : (
-                    <label className="block space-y-2">
-                      <span className="text-sm font-semibold text-foreground">Phone</span>
-                      <input
-                        value={activeRecord.phone ?? ""}
-                        onChange={(e) => setActiveRecord({ ...activeRecord, phone: e.target.value })}
-                        className="h-11 w-full rounded-xl border bg-background px-4 text-base sm:text-sm"
-                      />
-                    </label>
+                    <>
+                      <label className="block space-y-2">
+                        <span className="text-sm font-semibold text-foreground">Phone</span>
+                        <input
+                          value={activeRecord.phone ?? ""}
+                          onChange={(e) => setActiveRecord({ ...activeRecord, phone: e.target.value })}
+                          className="h-11 w-full rounded-xl border bg-background px-4 text-base sm:text-sm"
+                        />
+                      </label>
+                      <label className="block space-y-2">
+                        <span className="text-sm font-semibold text-foreground">Address</span>
+                        <input
+                          value={activeRecord.address ?? ""}
+                          onChange={(e) => setActiveRecord({ ...activeRecord, address: e.target.value })}
+                          className="h-11 w-full rounded-xl border bg-background px-4 text-base sm:text-sm"
+                        />
+                      </label>
+                      <label className="block space-y-2">
+                        <span className="text-sm font-semibold text-foreground">Email</span>
+                        <input
+                          type="email"
+                          value={activeRecord.email ?? ""}
+                          onChange={(e) => setActiveRecord({ ...activeRecord, email: e.target.value })}
+                          className="h-11 w-full rounded-xl border bg-background px-4 text-base sm:text-sm"
+                        />
+                      </label>
+                      <label className="block space-y-2">
+                        <span className="text-sm font-semibold text-foreground">Website URL</span>
+                        <input
+                          value={activeRecord.website_url ?? ""}
+                          onChange={(e) => setActiveRecord({ ...activeRecord, website_url: e.target.value })}
+                          className="h-11 w-full rounded-xl border bg-background px-4 text-base sm:text-sm"
+                        />
+                      </label>
+                    </>
                   )}
                 </div>
 

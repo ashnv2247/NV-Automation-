@@ -1,6 +1,6 @@
 import { apiError, apiSuccess, createRequestId } from "@/lib/api/response";
 import { getActiveHumanOperator } from "@/modules/auth/auth.service";
-import { listAuditLogs } from "@/modules/audit/audit.service";
+import { listAuditLogsFromDb } from "@/modules/audit/audit.service";
 import { requirePermission } from "@/modules/permissions/permissions.service";
 import { ActorType } from "@/types/domain";
 
@@ -10,7 +10,7 @@ export async function GET(request: Request) {
     const actor = await getActiveHumanOperator(request);
     requirePermission(actor, "audit.read");
     const url = new URL(request.url);
-    const logs = listAuditLogs({
+    const logs = await listAuditLogsFromDb({
       actorType: (url.searchParams.get("actor_type") as ActorType | null) ?? undefined,
       action: url.searchParams.get("action") ?? undefined,
       resourceType: url.searchParams.get("resource_type") ?? undefined,

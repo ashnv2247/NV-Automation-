@@ -309,13 +309,14 @@ export function Stage2PreparationWorkspace() {
   const dark = useThemeStore((s) => s.dark);
   const queryClient = useQueryClient();
 
-  const [type, setType] = useState<Stage2ContentType>("event");
+  const [type, setType] = useState<Stage2ContentType | "all">("all");
   const [prepFilter, setPrepFilter] = useState<string>("");
   const [batchFilter, setBatchFilter] = useState<string>("");
   const [search, setSearch] = useState<string>("");
   const [activeRow, setActiveRow] = useState<Stage2Row | null>(null);
   const [draftForm, setDraftForm] = useState<DraftFormState | null>(null);
   const [draftNotes, setDraftNotes] = useState("");
+  const [modalError, setModalError] = useState<string | null>(null);
   const [channels, setChannels] = useState<Record<PublishingChannel, ChannelStatus>>({
     website: "pending",
     facebook: "not_selected",
@@ -326,7 +327,7 @@ export function Stage2PreparationWorkspace() {
   const [banner, setBanner] = useState<string | null>(null);
   const [cleanupOpen, setCleanupOpen] = useState(false);
 
-  const { data, isLoading } = useQuery<{ items: Stage2Row[]; total: number }>({
+  const { data, isLoading, error } = useQuery<{ items: Stage2Row[]; total: number }>({
     queryKey: ["stage2-list", type, prepFilter, batchFilter, search],
     queryFn: async () => {
       const params = new URLSearchParams({ type, page_size: "100" });
@@ -335,6 +336,9 @@ export function Stage2PreparationWorkspace() {
       if (search) params.set("search", search);
       const res = await fetch(`/api/ops/stage2?${params.toString()}`);
       const json = await res.json();
+      if (!res.ok || !json.success) {
+        throw new Error(json.error?.message || "Failed to load Stage 2 records.");
+      }
       return json.data ?? { items: [], total: 0 };
     }
   });
@@ -387,8 +391,9 @@ export function Stage2PreparationWorkspace() {
   }, [data]);
 
   function openInspector(row: Stage2Row) {
+    setModalError(null);
     setActiveRow(row);
-    setDraftForm(buildDraftFormState(row, type));
+    setDraftForm(buildDraftFormState(row, row.content_type));
     setDraftNotes(row.preparation_notes ?? "");
     setChannels({
       website: row.website_status,
@@ -403,13 +408,20 @@ export function Stage2PreparationWorkspace() {
   }
 
   async function refreshAll() {
-    await queryClient.invalidateQueries({ queryKey: ["stage2-list"] });
-    await queryClient.invalidateQueries({ queryKey: ["stage2-batches"] });
+    await Promise.all([
+      queryClient.invalidateQueries({ queryKey: ["stage2-list"] }),
+      queryClient.invalidateQueries({ queryKey: ["stage2-batches"] }),
+      queryClient.invalidateQueries({ queryKey: ["canonical"] }),
+      queryClient.invalidateQueries({ queryKey: ["ops-review-queue"] }),
+      queryClient.invalidateQueries({ queryKey: ["ops-dashboard"] }),
+      queryClient.invalidateQueries({ queryKey: ["ops-audit"] })
+    ]);
   }
 
   async function runStage2Action(payload: Record<string, unknown>, successMsg: string) {
     setBusy(true);
     setBanner(null);
+    setModalError(null);
     try {
       const res = await fetch("/api/ops/stage2", {
         method: "POST",
@@ -417,8 +429,10 @@ export function Stage2PreparationWorkspace() {
         body: JSON.stringify(payload)
       });
       const json = await res.json();
-      if (!json.success) {
-        setBanner(`Error: ${json.error?.message || "Operation failed."}`);
+      if (!res.ok || !json.success) {
+        const msg = `Error: ${json.error?.message || "Operation failed."}`;
+        setModalError(msg);
+        setBanner(msg);
         return;
       }
       setBanner(successMsg);
@@ -438,11 +452,11 @@ export function Stage2PreparationWorkspace() {
         headerName: type === "business" ? "Business" : "Record",
         minWidth: 250,
         flex: 1.8,
-        valueGetter: (p) => (type === "business" ? p.data?.business_name : p.data?.title),
+        valueGetter: (p) => (p.data?.content_type === "business" ? p.data?.business_name : p.data?.title),
         cellRenderer: (p: ICellRendererParams<Stage2Row>) => {
           const r = p.data;
           if (!r) return null;
-          const label = (type === "business" ? r.business_name : r.title) ?? "Untitled";
+          const label = (r.content_type === "business" ? r.business_name : r.title) ?? "Untitled";
           const sub = [r.suburb, r.batch_name].filter(Boolean).join(" • ");
           const src = r.permanent_image_url || r.image_url || "";
           const initial = label.slice(0, 1).toUpperCase();
@@ -606,6 +620,7 @@ export function Stage2PreparationWorkspace() {
         <div className="inline-flex rounded-lg bg-muted/70 p-1 border">
           {(
             [
+              { key: "all", label: "All Approved" },
               { key: "event", label: "Events" },
               { key: "business", label: "Business Profiles" },
               { key: "offer", label: "Offers" }
@@ -614,7 +629,10 @@ export function Stage2PreparationWorkspace() {
             <button
               key={t.key}
               type="button"
-              onClick={() => setType(t.key)}
+              onClick={() => {
+                setType(t.key);
+                setActiveRow(null);
+              }}
               className={`rounded-md px-3 py-1.5 text-xs font-medium transition-all ${
                 type === t.key ? "bg-card text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"
               }`}
@@ -702,6 +720,10 @@ export function Stage2PreparationWorkspace() {
         >
           {isLoading ? (
             <div className="p-8 text-center text-sm text-muted-foreground">Loading approved records...</div>
+          ) : error ? (
+            <div role="alert" className="p-8 text-center text-sm text-rose-600">
+              {error instanceof Error ? error.message : "Failed to load approved records."}
+            </div>
           ) : (
             <AgGridReact<Stage2Row>
               theme="legacy"
@@ -729,7 +751,9 @@ export function Stage2PreparationWorkspace() {
       </div>
 
       {/* Stage 2 Preparation Modal */}
-      {activeRow && draftForm && (
+      {activeRow && draftForm && (() => {
+        const activeType = activeRow.content_type;
+        return (
         <div
           className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4 backdrop-blur-sm sm:p-6"
           onClick={(e) => e.target === e.currentTarget && setActiveRow(null)}
@@ -737,10 +761,10 @@ export function Stage2PreparationWorkspace() {
           <div className="relative flex max-h-[92dvh] w-full max-w-4xl flex-col overflow-hidden rounded-3xl border bg-card shadow-2xl">
             <div className="relative flex shrink-0 flex-col items-center border-b px-14 py-5 text-center sm:py-6">
               <h2 className="break-words text-xl font-bold tracking-tight text-foreground sm:text-2xl">
-                {type === "business" ? activeRow.business_name : activeRow.title}
+                {activeType === "business" ? activeRow.business_name : activeRow.title}
               </h2>
               <p className="mt-1 text-xs text-muted-foreground">
-                Version v{activeRow.preparation_version} • {PREPARATION_STATUS_LABELS[activeRow.preparation_status]}
+                {activeType.toUpperCase()} • Version v{activeRow.preparation_version} • {PREPARATION_STATUS_LABELS[activeRow.preparation_status]}
               </p>
               <button
                 type="button"
@@ -753,6 +777,11 @@ export function Stage2PreparationWorkspace() {
             </div>
 
             <div className="flex-1 space-y-6 overflow-y-auto overscroll-contain p-6 sm:p-8">
+              {modalError && (
+                <div role="alert" className="rounded-xl border border-rose-300 bg-rose-50/80 px-4 py-3 text-xs font-medium text-rose-800 dark:bg-rose-950/40 dark:text-rose-200">
+                  {modalError}
+                </div>
+              )}
               {activeRow.readiness.issues.length > 0 && (
                 <div className="space-y-2 rounded-2xl border border-amber-300 bg-amber-50/70 p-4 text-sm dark:bg-amber-950/30">
                   <p className="font-semibold text-amber-900 dark:text-amber-300">Readiness Checks</p>
@@ -776,9 +805,9 @@ export function Stage2PreparationWorkspace() {
               )}
 
               <section className="space-y-4">
-                {type !== "offer" && (
+                {activeType !== "offer" && (
                   <ImageUploader
-                    type={type}
+                    type={activeType}
                     recordId={activeRow.id}
                     imagePath={activeRow.image_path}
                     storedImageUrl={activeRow.permanent_image_url}
@@ -803,7 +832,7 @@ export function Stage2PreparationWorkspace() {
                   Content Draft
                 </h3>
                 <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                  <Field label={`Draft ${type === "business" ? "Business Name" : "Title"}`} className="sm:col-span-2">
+                  <Field label={`Draft ${activeType === "business" ? "Business Name" : "Title"}`} className="sm:col-span-2">
                     <input
                       value={draftForm.title}
                       onChange={(e) => updateField("title", e.target.value)}
@@ -811,7 +840,7 @@ export function Stage2PreparationWorkspace() {
                     />
                   </Field>
 
-                  <Field label={type === "business" ? "Business Category" : "Category"}>
+                  <Field label={activeType === "business" ? "Business Category" : "Category"}>
                     <input
                       value={draftForm.category}
                       onChange={(e) => updateField("category", e.target.value)}
@@ -819,7 +848,7 @@ export function Stage2PreparationWorkspace() {
                     />
                   </Field>
 
-                  {type === "event" && (
+                  {activeType === "event" && (
                     <Field label="Event Type">
                       <input
                         value={draftForm.event_type}
@@ -829,7 +858,7 @@ export function Stage2PreparationWorkspace() {
                     </Field>
                   )}
 
-                  {type === "business" && (
+                  {activeType === "business" && (
                     <Field label="Subcategory">
                       <input
                         value={draftForm.subcategory}
@@ -839,7 +868,7 @@ export function Stage2PreparationWorkspace() {
                     </Field>
                   )}
 
-                  {type === "offer" && (
+                  {activeType === "offer" && (
                     <Field label="Business Name">
                       <input
                         value={draftForm.business_name}
@@ -887,7 +916,7 @@ export function Stage2PreparationWorkspace() {
                 )}
               </section>
 
-              {type === "event" && (
+              {activeType === "event" && (
                 <section className="space-y-4 border-t border-border/60 pt-6">
                   <h3 className="text-xs font-semibold uppercase tracking-[0.12em] text-muted-foreground">
                     Dates, Times & Pricing
@@ -984,7 +1013,7 @@ export function Stage2PreparationWorkspace() {
                 </section>
               )}
 
-              {type === "offer" && (
+              {activeType === "offer" && (
                 <section className="space-y-4 border-t border-border/60 pt-6">
                   <h3 className="text-xs font-semibold uppercase tracking-[0.12em] text-muted-foreground">
                     Offer Details & Validity
@@ -1045,7 +1074,7 @@ export function Stage2PreparationWorkspace() {
                       className={INPUT_CLASS}
                     />
                   </Field>
-                  {type !== "offer" && (
+                  {activeType !== "offer" && (
                     <Field label="Address">
                       <input
                         value={draftForm.address}
@@ -1054,7 +1083,7 @@ export function Stage2PreparationWorkspace() {
                       />
                     </Field>
                   )}
-                  {type === "event" && (
+                  {activeType === "event" && (
                     <>
                       <Field label="Venue">
                         <input
@@ -1079,7 +1108,7 @@ export function Stage2PreparationWorkspace() {
                       </Field>
                     </>
                   )}
-                  {type === "business" && (
+                  {activeType === "business" && (
                     <>
                       <Field label="Contact Name">
                         <input
@@ -1231,11 +1260,11 @@ export function Stage2PreparationWorkspace() {
                     runStage2Action(
                       {
                         action: "update_draft",
-                        type,
+                        type: activeType,
                         id: activeRow.id,
                         expected_version: activeRow.preparation_version,
                         notes: draftNotes,
-                        draft: buildDraftPayload(draftForm, type)
+                        draft: buildDraftPayload(draftForm, activeType)
                       },
                       "Saved Stage 2 draft (In Progress)."
                     )
@@ -1251,7 +1280,7 @@ export function Stage2PreparationWorkspace() {
                     disabled={busy}
                     onClick={() =>
                       runStage2Action(
-                        { action: "reopen", type, id: activeRow.id, reason: "Reopened for revision" },
+                        { action: "reopen", type: activeType, id: activeRow.id, reason: "Reopened for revision" },
                         "Reopened for revision."
                       )
                     }
@@ -1269,7 +1298,7 @@ export function Stage2PreparationWorkspace() {
                     runStage2Action(
                       {
                         action: "commit",
-                        type,
+                        type: activeType,
                         id: activeRow.id,
                         expected_version: activeRow.preparation_version,
                         channels,
@@ -1286,7 +1315,8 @@ export function Stage2PreparationWorkspace() {
             </div>
           </div>
         </div>
-      )}
+        );
+      })()}
 
       {/* Asset Cleanup Preview Modal */}
       {cleanupOpen && (

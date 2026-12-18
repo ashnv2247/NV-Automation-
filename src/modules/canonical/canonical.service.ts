@@ -3,7 +3,9 @@ import { createClient } from "@supabase/supabase-js";
 import { getSupabaseAdmin } from "@/lib/database/supabase-server";
 import { AppError, ConflictError, NotFoundError, ValidationError } from "@/lib/errors";
 import { slugify, validateExternalHttpUrl } from "@/lib/security/url";
+import { writeAuditLog } from "@/modules/audit/audit.service";
 import { uploadPermanentImage } from "@/modules/media/cloudinary.service";
+import { extractQaDecision, invalidateQaInDraft } from "./qa.service";
 import {
   CanonicalContentType,
   isValidTransition,
@@ -39,6 +41,9 @@ export interface CanonicalEventRow {
   image_url: string | null;
   image_path: string | null;
   stored_image_url?: string | null;
+  preparation_status?: string;
+  preparation_version?: number;
+  preparation_draft?: Record<string, unknown> | null;
   status: WorkflowStatus;
   review_notes: string | null;
   approved_at: string | null;
@@ -76,6 +81,9 @@ export interface CanonicalBusinessRow {
   image_url: string | null;
   image_path: string | null;
   stored_image_url?: string | null;
+  preparation_status?: string;
+  preparation_version?: number;
+  preparation_draft?: Record<string, unknown> | null;
   status: WorkflowStatus;
   review_notes: string | null;
   approved_at: string | null;
@@ -152,7 +160,11 @@ export async function listCanonicalRecords(type: CanonicalContentType, filter: L
   if (filter.status) {
     query = query.eq("status", filter.status);
   } else if (filter.stage && filter.stage !== "all") {
-    query = query.in("status", STAGE_STATUSES[filter.stage]);
+    if (filter.stage === "publishing") {
+      query = query.or("status.eq.ready_to_publish,is_published.eq.true");
+    } else {
+      query = query.in("status", STAGE_STATUSES[filter.stage]);
+    }
   }
 
   if (filter.is_published !== undefined) {
@@ -285,6 +297,17 @@ export async function createCanonicalRecord(
   return data as CanonicalBusinessRow;
 }
 
+const MATERIAL_QA_FIELDS = new Set([
+  "title", "business_name", "description", "category", "business_category",
+  "starts_at", "ends_at", "venue", "address", "suburb", "ticket_url",
+  "is_free", "ticket_price", "source_url", "image_url", "image_path",
+  "phone", "email", "website_url", "operating_hours"
+]);
+
+function actorTypeFromLabel(label: string): "human" | "agent" {
+  return label.startsWith("MUSE-") || label.startsWith("W0") || label.includes("agent") ? "agent" : "human";
+}
+
 export async function updateCanonicalRecord(
   type: CanonicalContentType,
   id: string,
@@ -309,13 +332,18 @@ export async function updateCanonicalRecord(
 
   const allowed = type === "event" ? allowedEventFields : allowedBizFields;
   const updateData: Record<string, unknown> = { updated_by: actorLabel };
+  let materialChanged = false;
 
   for (const [key, val] of Object.entries(patch)) {
     if (!allowed.has(key)) continue;
-    if ((key === "source_url" || key === "image_url" || key === "website_url" || key === "ticket_url") && val) {
-      updateData[key] = validateExternalHttpUrl(String(val), key);
-    } else {
-      updateData[key] = val;
+    const nextVal =
+      (key === "source_url" || key === "image_url" || key === "website_url" || key === "ticket_url") && val
+        ? validateExternalHttpUrl(String(val), key)
+        : val;
+    updateData[key] = nextVal;
+    const prevVal = (existing as unknown as Record<string, unknown>)[key] ?? null;
+    if (MATERIAL_QA_FIELDS.has(key) && JSON.stringify(prevVal) !== JSON.stringify(nextVal ?? null)) {
+      materialChanged = true;
     }
   }
 
@@ -334,6 +362,14 @@ export async function updateCanonicalRecord(
     }
   }
 
+  const prevQa = extractQaDecision(existing.preparation_draft, existing.preparation_version ?? 0);
+  if (materialChanged && prevQa.status === "approved") {
+    updateData.preparation_draft = invalidateQaInDraft(
+      existing.preparation_draft,
+      "Material content modified after QA approval"
+    );
+  }
+
   const { data, error } = await sb
     .from(tableName(type))
     .update(updateData)
@@ -341,6 +377,45 @@ export async function updateCanonicalRecord(
     .select("*")
     .single();
   if (error) throw new AppError("DB_UPDATE_ERROR", error.message, 500);
+
+  const actorType = actorTypeFromLabel(actorLabel);
+  await writeAuditLog({
+    actorType,
+    actorId: null,
+    actorLabel,
+    action: updateData.status ? "canonical.transitioned" : "canonical.updated",
+    resourceType: type,
+    resourceId: id,
+    beforeData: { status: existing.status },
+    afterData: { status: (data as CanonicalRow).status },
+    metadata: {
+      entity_type: type,
+      record_id: id,
+      fields: Object.keys(updateData).filter((k) => k !== "updated_by" && k !== "preparation_draft"),
+      review_notes: (updateData.review_notes as string | undefined) ?? null,
+      outcome: "success"
+    }
+  });
+
+  if (materialChanged && prevQa.status === "approved") {
+    await writeAuditLog({
+      actorType,
+      actorId: null,
+      actorLabel,
+      action: "qa.invalidated",
+      resourceType: type,
+      resourceId: id,
+      beforeData: { qa_status: "approved" },
+      afterData: { qa_status: "pending_qa" },
+      metadata: {
+        entity_type: type,
+        record_id: id,
+        preparation_version: existing.preparation_version ?? 0,
+        outcome: "success",
+        failure_reason: "Material content modified after QA approval"
+      }
+    });
+  }
 
   const [enriched] = await attachSignedUrls([data as CanonicalRow]);
   return enriched!;
@@ -357,29 +432,39 @@ export async function bulkTransitionRecords(
     throw new ValidationError("At least one record ID is required.");
   }
 
+  const uniqueIds = [...new Set(ids)];
   const sb = getSupabaseAdmin();
   const table = tableName(type);
-  const { data: rows, error } = await sb.from(table).select("*").in("id", ids);
+  const { data: rows, error } = await sb.from(table).select("*").in("id", uniqueIds);
   if (error) throw new AppError("DB_QUERY_ERROR", error.message, 500);
 
   const foundRows = (rows ?? []) as CanonicalRow[];
-  const eligibleIds: string[] = [];
-  const skipped: Array<{ id: string; title: string; reason: string }> = [];
+  const foundMap = new Map(foundRows.map((r) => [r.id, r]));
+  const eligibleRows: CanonicalRow[] = [];
+  const skipped: Array<{ id: string; title: string; current_status: string; reason: string }> = [];
+  const failed: Array<{ id: string; title: string; reason: string }> = [];
 
-  for (const row of foundRows) {
+  for (const reqId of uniqueIds) {
+    const row = foundMap.get(reqId);
+    if (!row) {
+      failed.push({ id: reqId, title: reqId, reason: "Record not found in database." });
+      continue;
+    }
     if (!isValidTransition(row.status, targetStatus)) {
       skipped.push({
         id: row.id,
         title: getTitle(row, type),
+        current_status: row.status,
         reason: `Cannot transition from "${row.status}" to "${targetStatus}".`
       });
     } else {
-      eligibleIds.push(row.id);
+      eligibleRows.push(row);
     }
   }
 
   let updated: CanonicalRow[] = [];
-  if (eligibleIds.length > 0) {
+  if (eligibleRows.length > 0) {
+    const eligibleIds = eligibleRows.map((r) => r.id);
     const patch: Record<string, unknown> = {
       status: targetStatus,
       updated_by: actorLabel
@@ -399,14 +484,43 @@ export async function bulkTransitionRecords(
       .select("*");
     if (updErr) throw new AppError("DB_UPDATE_ERROR", updErr.message, 500);
     updated = (updData ?? []) as CanonicalRow[];
+
+    const actorType = actorTypeFromLabel(actorLabel);
+    const updatedMap = new Map(updated.map((u) => [u.id, u]));
+    for (const prev of eligibleRows) {
+      const next = updatedMap.get(prev.id);
+      if (!next) {
+        failed.push({ id: prev.id, title: getTitle(prev, type), reason: "Update affected zero rows." });
+        continue;
+      }
+      await writeAuditLog({
+        actorType,
+        actorId: null,
+        actorLabel,
+        action: "canonical.bulk_transition",
+        resourceType: type,
+        resourceId: prev.id,
+        beforeData: { status: prev.status },
+        afterData: { status: next.status },
+        metadata: {
+          entity_type: type,
+          record_id: prev.id,
+          review_notes: reviewNotes?.trim() || null,
+          outcome: "success"
+        }
+      });
+    }
   }
 
   return {
     target_status: targetStatus,
+    requested_count: uniqueIds.length,
     updated_count: updated.length,
     skipped_count: skipped.length,
+    failed_count: failed.length,
     updated_ids: updated.map((r) => r.id),
-    skipped
+    skipped,
+    failed
   };
 }
 
@@ -518,6 +632,13 @@ export async function publishCanonicalRecordToNV(
       "NOT_READY_TO_PUBLISH"
     );
   }
+  const qa = extractQaDecision(record.preparation_draft, record.preparation_version ?? 0);
+  if (qa.status !== "approved") {
+    throw new ConflictError(
+      `Independent QA approval is required before publishing (current QA status: "${qa.status}").`,
+      "QA_APPROVAL_REQUIRED"
+    );
+  }
 
   const nvUrl = process.env.NV_SUPABASE_URL;
   const nvKey = process.env.NV_SUPABASE_SERVICE_ROLE_KEY;
@@ -576,6 +697,9 @@ export async function publishCanonicalRecordToNV(
       const { data: updated } = await sb
         .from("events")
         .update({
+          status: "ready_to_publish",
+          preparation_status: "ready",
+          website_status: "published",
           is_published: true,
           published_url: publishedUrl,
           published_at: saved.published_at ?? nowIso,
@@ -586,6 +710,17 @@ export async function publishCanonicalRecordToNV(
         .eq("id", id)
         .select("*")
         .single();
+      await writeAuditLog({
+        actorType: actorTypeFromLabel(actorLabel),
+        actorId: null,
+        actorLabel,
+        action: "canonical.published",
+        resourceType: "event",
+        resourceId: id,
+        beforeData: { status: record.status, is_published: record.is_published },
+        afterData: { status: "ready_to_publish", is_published: true, published_url: publishedUrl },
+        metadata: { entity_type: "event", record_id: id, outcome: "success" }
+      });
       return (await attachSignedUrls([updated as CanonicalRow]))[0]!;
     }
 
@@ -636,6 +771,9 @@ export async function publishCanonicalRecordToNV(
     const { data: updated } = await sb
       .from("businesses")
       .update({
+        status: "ready_to_publish",
+        preparation_status: "ready",
+        website_status: "published",
         is_published: true,
         published_url: publishedUrl,
         published_at: nowIso,
@@ -646,6 +784,17 @@ export async function publishCanonicalRecordToNV(
       .eq("id", id)
       .select("*")
       .single();
+    await writeAuditLog({
+      actorType: actorTypeFromLabel(actorLabel),
+      actorId: null,
+      actorLabel,
+      action: "canonical.published",
+      resourceType: "business",
+      resourceId: id,
+      beforeData: { status: record.status, is_published: record.is_published },
+      afterData: { status: "ready_to_publish", is_published: true, published_url: publishedUrl },
+      metadata: { entity_type: "business", record_id: id, outcome: "success" }
+    });
     return (await attachSignedUrls([updated as CanonicalRow]))[0]!;
   } catch (err) {
     const msg = err instanceof Error ? err.message : "Publication failed.";
@@ -653,6 +802,17 @@ export async function publishCanonicalRecordToNV(
       .from(tableName(type))
       .update({ last_publish_error: msg, updated_by: actorLabel })
       .eq("id", id);
+    await writeAuditLog({
+      actorType: actorTypeFromLabel(actorLabel),
+      actorId: null,
+      actorLabel,
+      action: "canonical.publish_failed",
+      resourceType: type,
+      resourceId: id,
+      beforeData: { status: record.status },
+      afterData: { status: record.status },
+      metadata: { entity_type: type, record_id: id, outcome: "failed", failure_reason: msg }
+    });
     throw new AppError("NV_PUBLISH_ERROR", msg, 502);
   }
 }
@@ -669,7 +829,7 @@ export async function recordExternalPublicationOutcome(
   },
   actorLabel: string
 ): Promise<CanonicalRow> {
-  await getCanonicalRecord(type, id);
+  const existing = await getCanonicalRecord(type, id);
   const sb = getSupabaseAdmin();
   const patch: Record<string, unknown> = { updated_by: actorLabel };
 
@@ -677,6 +837,16 @@ export async function recordExternalPublicationOutcome(
     if (!outcome.published_url) {
       throw new ValidationError("published_url is required when reporting successful publication.");
     }
+    const qa = extractQaDecision(existing.preparation_draft, existing.preparation_version ?? 0);
+    if (qa.status !== "approved") {
+      throw new ConflictError(
+        `Independent QA approval is required before reporting publication (current QA status: "${qa.status}").`,
+        "QA_APPROVAL_REQUIRED"
+      );
+    }
+    patch.status = "ready_to_publish";
+    patch.preparation_status = "ready";
+    patch.website_status = "published";
     patch.is_published = true;
     patch.published_url = validateExternalHttpUrl(outcome.published_url, "published_url");
     patch.published_at = outcome.published_at ?? new Date().toISOString();
@@ -689,5 +859,21 @@ export async function recordExternalPublicationOutcome(
 
   const { data, error } = await sb.from(tableName(type)).update(patch).eq("id", id).select("*").single();
   if (error) throw new AppError("DB_UPDATE_ERROR", error.message, 500);
+  await writeAuditLog({
+    actorType: actorTypeFromLabel(actorLabel),
+    actorId: null,
+    actorLabel,
+    action: outcome.success ? "canonical.published" : "canonical.publish_failed",
+    resourceType: type,
+    resourceId: id,
+    beforeData: { status: existing.status, is_published: existing.is_published },
+    afterData: { status: (data as CanonicalRow).status, is_published: (data as CanonicalRow).is_published },
+    metadata: {
+      entity_type: type,
+      record_id: id,
+      outcome: outcome.success ? "success" : "failed",
+      failure_reason: outcome.success ? null : (patch.last_publish_error as string)
+    }
+  });
   return (await attachSignedUrls([data as CanonicalRow]))[0]!;
 }
