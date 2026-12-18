@@ -19,26 +19,42 @@ export interface Stage2Record {
   short_description: string | null;
   description: string | null;
   category?: string;
+  event_type?: string | null;
   business_category?: string;
+  subcategory?: string | null;
   suburb: string | null;
   address?: string | null;
   venue?: string | null;
+  event_date?: string | null;
+  start_time?: string | null;
+  end_time?: string | null;
   starts_at?: string | null;
   ends_at?: string | null;
   expires_at?: string | null;
+  timezone?: string | null;
   phone?: string | null;
   email?: string | null;
   website_url?: string | null;
   ticket_url?: string | null;
+  is_free?: boolean | null;
+  ticket_price?: number | null;
   booking_info?: string | null;
   organizer?: string | null;
   contact_information?: string | null;
   operating_hours?: string | null;
+  facebook_url?: string | null;
+  instagram_url?: string | null;
+  linkedin_url?: string | null;
   discount_info?: string | null;
   offer_terms?: string | null;
   redemption_instructions?: string | null;
   business_id?: string | null;
+  tags?: string[] | null;
   source_url: string | null;
+  image_alt_text?: string | null;
+  seo_title?: string | null;
+  seo_description?: string | null;
+  seo_keywords?: string | null;
   image_url: string | null;
   image_path: string | null;
   permanent_image_url: string | null;
@@ -402,19 +418,25 @@ export async function startPreparation(type: Stage2ContentType, id: string, acto
   return { ...(data as Omit<Stage2Record, "content_type">), content_type: type };
 }
 
-const ALLOWED_DRAFT_FIELDS = new Set([
+const COMMITTABLE_DRAFT_FIELDS = new Set([
   "title",
   "business_name",
   "short_description",
   "description",
   "category",
+  "event_type",
   "business_category",
+  "subcategory",
   "venue",
   "address",
   "suburb",
+  "event_date",
+  "start_time",
+  "end_time",
   "starts_at",
   "ends_at",
   "expires_at",
+  "timezone",
   "organizer",
   "contact_information",
   "contact_name",
@@ -422,13 +444,31 @@ const ALLOWED_DRAFT_FIELDS = new Set([
   "email",
   "website_url",
   "ticket_url",
+  "is_free",
+  "ticket_price",
   "booking_info",
   "operating_hours",
+  "facebook_url",
+  "instagram_url",
+  "linkedin_url",
   "discount_info",
   "offer_terms",
   "redemption_instructions",
   "source_url",
   "tags"
+]);
+
+// Stored inside preparation_draft jsonb until dedicated top-level columns are added.
+const DRAFT_ONLY_METADATA_FIELDS = new Set([
+  "image_alt_text",
+  "seo_title",
+  "seo_description",
+  "seo_keywords"
+]);
+
+const ALLOWED_DRAFT_FIELDS = new Set([
+  ...COMMITTABLE_DRAFT_FIELDS,
+  ...DRAFT_ONLY_METADATA_FIELDS
 ]);
 
 export async function updatePreparationDraft(
@@ -503,7 +543,7 @@ export async function commitPreparedContent(
   const draft = existing.preparation_draft ?? {};
   const mergedPatch: Record<string, unknown> = {};
   for (const [k, v] of Object.entries(draft)) {
-    if (ALLOWED_DRAFT_FIELDS.has(k)) mergedPatch[k] = v;
+    if (COMMITTABLE_DRAFT_FIELDS.has(k)) mergedPatch[k] = v;
   }
 
   const nowIso = new Date().toISOString();
