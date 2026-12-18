@@ -24,8 +24,10 @@ const envPath = path.resolve(process.cwd(), ".env.local");
 if (fs.existsSync(envPath)) {
   for (const line of fs.readFileSync(envPath, "utf8").split(/\r?\n/)) {
     const m = line.match(/^([A-Za-z0-9_]+)=(.*)$/);
-    if (m && !process.env[m[1]]) {
-      process.env[m[1]] = m[2].replace(/^['"]|['"]$/g, "");
+    const key = m?.[1];
+    const val = m?.[2];
+    if (key && val !== undefined && !process.env[key]) {
+      process.env[key] = val.replace(/^['"]|['"]$/g, "");
     }
   }
 }

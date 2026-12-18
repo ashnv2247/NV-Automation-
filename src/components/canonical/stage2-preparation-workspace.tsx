@@ -793,17 +793,6 @@ export function Stage2PreparationWorkspace() {
                 </div>
               )}
 
-              {(activeRow.readiness.warnings?.length ?? 0) > 0 && (
-                <div className="space-y-1.5 rounded-2xl border border-slate-200 bg-muted/40 p-4 text-sm dark:border-slate-800">
-                  <p className="font-semibold text-muted-foreground">Optional Recommendations</p>
-                  <ul className="list-disc space-y-1 pl-5 text-xs text-muted-foreground">
-                    {activeRow.readiness.warnings!.map((w) => (
-                      <li key={w}>{w}</li>
-                    ))}
-                  </ul>
-                </div>
-              )}
-
               <section className="space-y-4">
                 {activeType !== "offer" && (
                   <ImageUploader
