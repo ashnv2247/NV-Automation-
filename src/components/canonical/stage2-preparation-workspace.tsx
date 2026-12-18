@@ -85,6 +85,7 @@ interface Stage2Row {
     image_status: string;
     has_permanent_image: boolean;
     issues: string[];
+    warnings?: string[];
     commit_eligible: boolean;
   };
 }
@@ -758,6 +759,17 @@ export function Stage2PreparationWorkspace() {
                   <ul className="list-disc space-y-1 pl-5 text-xs text-amber-800 dark:text-amber-200">
                     {activeRow.readiness.issues.map((iss) => (
                       <li key={iss}>{iss}</li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+
+              {(activeRow.readiness.warnings?.length ?? 0) > 0 && (
+                <div className="space-y-1.5 rounded-2xl border border-slate-200 bg-muted/40 p-4 text-sm dark:border-slate-800">
+                  <p className="font-semibold text-muted-foreground">Optional Recommendations</p>
+                  <ul className="list-disc space-y-1 pl-5 text-xs text-muted-foreground">
+                    {activeRow.readiness.warnings!.map((w) => (
+                      <li key={w}>{w}</li>
                     ))}
                   </ul>
                 </div>

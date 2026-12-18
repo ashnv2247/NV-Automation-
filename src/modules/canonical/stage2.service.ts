@@ -92,6 +92,7 @@ export interface ReadinessAssessment {
   image_status: "permanent" | "external_only" | "temporary_url" | "missing";
   has_permanent_image: boolean;
   issues: string[];
+  warnings?: string[];
   commit_eligible: boolean;
   channel_eligibility: Record<PublishingChannel, { eligible: boolean; reasons: string[] }>;
 }
@@ -154,6 +155,7 @@ export function assessRecordReadiness(
     issues.push("Description is very short (< 25 characters) and needs rewriting.");
   }
 
+  const warnings: string[] = [];
   const hasPermanentImage = Boolean(row.permanent_image_url);
   const externalUrl = (row.image_url ?? "").trim();
   let image_status: ReadinessAssessment["image_status"] = "missing";
@@ -166,7 +168,7 @@ export function assessRecordReadiness(
       issues.push("Image relies on a temporary or signed external URL and must be imported into permanent storage.");
     } else {
       image_status = "external_only";
-      issues.push("External image URL has not been imported into permanent Cloudinary storage yet.");
+      warnings.push("Optional: External image URL has not been imported into permanent Cloudinary storage yet.");
     }
   } else {
     image_status = "missing";
@@ -210,8 +212,9 @@ export function assessRecordReadiness(
     }
   }
 
+  const hasUsableImage = hasPermanentImage || image_status === "external_only";
   const completeness: "complete" | "incomplete" =
-    title.length >= 3 && desc.length >= 25 && hasPermanentImage && issues.length === 0
+    title.length >= 3 && desc.length >= 25 && hasUsableImage && issues.length === 0
       ? "complete"
       : "incomplete";
 
@@ -242,6 +245,7 @@ export function assessRecordReadiness(
     image_status,
     has_permanent_image: hasPermanentImage,
     issues,
+    warnings,
     commit_eligible: is_approved && baseReasons.length === 0,
     channel_eligibility
   };
