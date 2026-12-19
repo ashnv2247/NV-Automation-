@@ -6,7 +6,7 @@ import { useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { AgGridReact } from "ag-grid-react";
 import { AllCommunityModule, ColDef, ICellRendererParams, ModuleRegistry } from "ag-grid-community";
-import { AlertTriangle, CheckCircle2, ChevronRight, Filter, FolderArchive, RefreshCw, Search, Trash2, X } from "lucide-react";
+import { CheckCircle2, ChevronRight, Filter, FolderArchive, RefreshCw, Search, Trash2, X } from "lucide-react";
 import { GridPagination } from "@/components/shared/grid-pagination";
 import { useThemeStore } from "@/components/providers/app-providers";
 import {
@@ -534,10 +534,13 @@ export function Stage2PreparationWorkspace() {
               </span>
             );
           }
+          if (r.readiness.image_status === "missing") {
+            return <span className="text-xs text-muted-foreground">None</span>;
+          }
           return (
-            <span className="inline-flex items-center gap-1 text-xs text-amber-700 dark:text-amber-400">
-              <AlertTriangle className="h-3.5 w-3.5" />
-              <span>{r.readiness.image_status === "missing" ? "Missing" : "External URL"}</span>
+            <span className="inline-flex items-center gap-1 text-xs text-emerald-700 dark:text-emerald-400">
+              <CheckCircle2 className="h-3.5 w-3.5" />
+              <span>External URL</span>
             </span>
           );
         }
@@ -648,7 +651,6 @@ export function Stage2PreparationWorkspace() {
           <span>In Progress: <strong className="text-amber-600">{stats.in_progress}</strong></span>
           <span>Needs Revision: <strong className="text-rose-600">{stats.needs_revision}</strong></span>
           <span>Ready: <strong className="text-emerald-600">{stats.ready}</strong></span>
-          <span>Unstored Images: <strong className="text-amber-600">{stats.missing_image}</strong></span>
         </div>
       </div>
 
