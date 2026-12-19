@@ -184,7 +184,7 @@ export async function publishJobToNeighbourhoodVoice(jobId: string) {
 
       return await completePublicationJob(jobId, agentActor, {
         external_record_id: saved.id,
-        published_url: `https://www.neighbourhoodvoice.com.au/business/${saved.slug}`,
+        published_url: `https://www.neighbourhoodvoice.com.au/services/directory/${saved.slug}`,
         published_at: nowIso,
         execution_notes: "Published business profile to live Neighbourhood Voice Supabase database."
       });

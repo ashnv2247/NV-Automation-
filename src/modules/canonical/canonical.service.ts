@@ -40,6 +40,7 @@ export interface CanonicalEventRow {
   source_url: string | null;
   image_url: string | null;
   image_path: string | null;
+  permanent_image_url?: string | null;
   stored_image_url?: string | null;
   preparation_status?: string;
   preparation_version?: number;
@@ -80,6 +81,7 @@ export interface CanonicalBusinessRow {
   source_url: string | null;
   image_url: string | null;
   image_path: string | null;
+  permanent_image_url?: string | null;
   stored_image_url?: string | null;
   preparation_status?: string;
   preparation_version?: number;
@@ -800,20 +802,108 @@ export async function publishCanonicalRecordToNV(
     if (type === "offer") {
       const offer = record as CanonicalOfferRow;
       let extBizId: string | null = null;
+
       if (offer.business_id) {
         const { data: linkedBiz } = await sb
           .from("businesses")
-          .select("external_record_id")
+          .select("id, external_record_id")
           .eq("id", offer.business_id)
           .maybeSingle();
         extBizId = linkedBiz?.external_record_id ?? null;
       }
 
-      const { data: dealType } = await nv
+      const bizName = (offer.business_name ?? "").trim();
+      if (!extBizId && bizName) {
+        const { data: existingNvBiz } = await nv
+          .from("businesses")
+          .select("id")
+          .ilike("business_name", bizName)
+          .limit(1)
+          .maybeSingle();
+        extBizId = existingNvBiz?.id ?? null;
+      }
+
+      if (!extBizId) {
+        // Look up a matching platform business or auto-create a published business in NV so deals.business_id is satisfied
+        let platBiz: CanonicalBusinessRow | null = null;
+        if (offer.business_id) {
+          const { data } = await sb.from("businesses").select("*").eq("id", offer.business_id).maybeSingle();
+          platBiz = (data as CanonicalBusinessRow | null) ?? null;
+        } else if (bizName) {
+          const { data } = await sb.from("businesses").select("*").ilike("business_name", bizName).limit(1).maybeSingle();
+          platBiz = (data as CanonicalBusinessRow | null) ?? null;
+        }
+
+        const targetBizName = platBiz?.business_name ?? (bizName || offer.title);
+        const catSlug = NV_BIZ_CAT_MAP[platBiz?.business_category ?? offer.category] ?? platBiz?.business_category ?? "eats";
+        let { data: bizCat } = await nv.from("business_categories").select("id").eq("slug", catSlug).maybeSingle();
+        if (!bizCat) {
+          const { data: fallbackCat } = await nv.from("business_categories").select("id").limit(1).maybeSingle();
+          bizCat = fallbackCat;
+        }
+        if (!bizCat) throw new Error("No business_categories found in Neighbourhood Voice database.");
+
+        let suburbId: string | null = null;
+        const targetSuburb = platBiz?.suburb ?? offer.suburb;
+        if (targetSuburb) {
+          const { data: sub } = await nv.from("suburbs").select("id").ilike("name", targetSuburb).maybeSingle();
+          suburbId = sub?.id ?? null;
+        }
+
+        const bizSlug = platBiz?.slug ?? `${slugify(targetBizName)}-${offer.id.slice(0, 6)}`;
+        const { data: savedBiz, error: bizErr } = await nv
+          .from("businesses")
+          .upsert(
+            {
+              slug: bizSlug,
+              business_name: targetBizName,
+              business_category_id: bizCat.id,
+              suburb_id: suburbId,
+              contact_name: platBiz?.contact_name ?? null,
+              mobile: platBiz?.phone ?? null,
+              email: platBiz?.email ?? null,
+              website_url: platBiz?.website_url ?? offer.source_url ?? null,
+              address_line_1: platBiz?.address ?? null,
+              description: platBiz?.description ?? null,
+              cover_image_url: platBiz?.permanent_image_url ?? platBiz?.image_url ?? null,
+              tags: platBiz?.tags ?? [],
+              members_only: false,
+              status: "published"
+            },
+            { onConflict: "slug" }
+          )
+          .select("id, slug")
+          .single();
+        if (bizErr) throw new Error(`Failed to provision NV business for offer: ${bizErr.message}`);
+        extBizId = savedBiz.id;
+
+        if (platBiz) {
+          await sb
+            .from("businesses")
+            .update({
+              external_record_id: savedBiz.id,
+              published_url: `https://www.neighbourhoodvoice.com.au/services/directory/${savedBiz.slug}`,
+              is_published: true,
+              published_at: platBiz.published_at ?? nowIso,
+              updated_by: actorLabel
+            })
+            .eq("id", platBiz.id);
+        }
+      }
+
+      let { data: dealType } = await nv
         .from("deal_types")
         .select("id")
         .eq("slug", offer.category)
         .maybeSingle();
+      if (!dealType) {
+        const { data: fallbackDealType } = await nv
+          .from("deal_types")
+          .select("id")
+          .eq("slug", "offer")
+          .maybeSingle();
+        dealType = fallbackDealType;
+      }
 
       const { data: saved, error } = await nv
         .from("deals")
@@ -914,7 +1004,7 @@ export async function publishCanonicalRecordToNV(
       .single();
     if (error) throw new Error(error.message);
 
-    const publishedUrl = `https://www.neighbourhoodvoice.com.au/business/${saved.slug}`;
+    const publishedUrl = `https://www.neighbourhoodvoice.com.au/services/directory/${saved.slug}`;
     const { data: updated } = await sb
       .from("businesses")
       .update({
