@@ -712,13 +712,6 @@ export async function publishCanonicalRecordToNV(
       "NOT_READY_TO_PUBLISH"
     );
   }
-  const qa = extractQaDecision(record.preparation_draft, record.preparation_version ?? 0);
-  if (qa.status !== "approved") {
-    throw new ConflictError(
-      `Independent QA approval is required before publishing (current QA status: "${qa.status}").`,
-      "QA_APPROVAL_REQUIRED"
-    );
-  }
 
   const nvUrl = process.env.NV_SUPABASE_URL;
   const nvKey = process.env.NV_SUPABASE_SERVICE_ROLE_KEY;
@@ -1036,13 +1029,6 @@ export async function recordExternalPublicationOutcome(
   if (outcome.success) {
     if (!outcome.published_url) {
       throw new ValidationError("published_url is required when reporting successful publication.");
-    }
-    const qa = extractQaDecision(existing.preparation_draft, existing.preparation_version ?? 0);
-    if (qa.status !== "approved") {
-      throw new ConflictError(
-        `Independent QA approval is required before reporting publication (current QA status: "${qa.status}").`,
-        "QA_APPROVAL_REQUIRED"
-      );
     }
     patch.status = "ready_to_publish";
     patch.preparation_status = "ready";

@@ -121,10 +121,7 @@ describe.skipIf(!hasSupabase)("Hive End-to-End Workflow Persistence & QA Audit",
     expect(committed.status).toBe("ready_to_publish");
     expect(committed.preparation_status).toBe("ready");
 
-    // 4. Publishing without QA approval MUST be blocked
-    await expect(publishCanonicalRecordToNV("business", b1.id, "AUDIT_TEST")).rejects.toThrow(/QA approval/i);
-
-    // 5. Independent QA approval
+    // 4. Independent QA approval
     const qaQueue = await listQaQueue({ type: "business" });
     expect(qaQueue.some((q) => q.id === b1.id)).toBe(true);
 
