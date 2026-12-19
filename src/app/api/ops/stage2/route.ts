@@ -4,6 +4,7 @@ import { getActiveHumanOperator } from "@/modules/auth/auth.service";
 import {
   commitBatchEligible,
   commitPreparedContent,
+  commitSelectedRecords,
   inspectStage2Record,
   listApprovedForPreparation,
   listBatchPreparationSummaries,
@@ -93,6 +94,12 @@ const mutationSchema = z.discriminatedUnion("action", [
     notes: z.string().optional()
   }),
   z.object({
+    action: z.literal("commit_selected"),
+    items: z.array(z.object({ type: z.enum(["event", "business", "offer"]), id: z.string().uuid() })).min(1),
+    channels: channelsSchema.optional(),
+    notes: z.string().optional()
+  }),
+  z.object({
     action: z.literal("reopen"),
     type: z.enum(["event", "business", "offer"]),
     id: z.string().uuid(),
@@ -111,6 +118,20 @@ export async function POST(request: Request) {
   try {
     const actor = await getActiveHumanOperator(request);
     const body = mutationSchema.parse(await parseJsonBody(request));
+
+    if (body.action === "commit_selected") {
+      const types = new Set(body.items.map((i) => i.type));
+      for (const t of types) {
+        const perm = t === "business" ? "businesses.update" : t === "offer" ? "offers.update" : "events.update";
+        requirePermission(actor, perm);
+      }
+      return apiSuccess(
+        await commitSelectedRecords(body.items, { channels: body.channels, notes: body.notes }, actor.name),
+        200,
+        requestId
+      );
+    }
+
     const perm = body.type === "business" ? "businesses.update" : body.type === "offer" ? "offers.update" : "events.update";
     requirePermission(actor, perm);
 

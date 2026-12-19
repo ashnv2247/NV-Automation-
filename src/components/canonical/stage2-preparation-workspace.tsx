@@ -2,7 +2,7 @@
 
 import "ag-grid-community/styles/ag-grid.css";
 import "ag-grid-community/styles/ag-theme-quartz.css";
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { AgGridReact } from "ag-grid-react";
 import { AllCommunityModule, ColDef, ICellRendererParams, ModuleRegistry } from "ag-grid-community";
@@ -308,11 +308,14 @@ const PREP_BADGE: Record<PreparationStatus, string> = {
 export function Stage2PreparationWorkspace() {
   const dark = useThemeStore((s) => s.dark);
   const queryClient = useQueryClient();
+  const gridRef = useRef<AgGridReact<Stage2Row>>(null);
 
   const [type, setType] = useState<Stage2ContentType | "all">("all");
   const [prepFilter, setPrepFilter] = useState<string>("");
   const [batchFilter, setBatchFilter] = useState<string>("");
   const [search, setSearch] = useState<string>("");
+  const [selectedRows, setSelectedRows] = useState<Stage2Row[]>([]);
+  const [bulkWebsiteStatus, setBulkWebsiteStatus] = useState<ChannelStatus>("ready");
   const [activeRow, setActiveRow] = useState<Stage2Row | null>(null);
   const [draftForm, setDraftForm] = useState<DraftFormState | null>(null);
   const [draftNotes, setDraftNotes] = useState("");
@@ -438,6 +441,47 @@ export function Stage2PreparationWorkspace() {
       setBanner(successMsg);
       await refreshAll();
       if (activeRow) setActiveRow(null);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleBulkCommit() {
+    if (selectedRows.length === 0) return;
+    setBusy(true);
+    setBanner(null);
+    try {
+      const res = await fetch("/api/ops/stage2", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "commit_selected",
+          items: selectedRows.map((r) => ({ type: r.content_type, id: r.id })),
+          channels: { website: bulkWebsiteStatus }
+        })
+      });
+      const json = await res.json();
+      if (!res.ok || !json.success) {
+        setBanner(`Error: ${json.error?.message || "Bulk commit failed."}`);
+        return;
+      }
+      const r = json.data as {
+        committed_count: number;
+        failed_count: number;
+        failed: Array<{ title: string; reasons: string[] }>;
+      };
+      const failMsg =
+        r.failed_count > 0
+          ? ` (${r.failed_count} failed: ${r.failed.map((f) => `${f.title}: ${f.reasons.join(", ")}`).join("; ")})`
+          : "";
+      if (r.committed_count === 0) {
+        setBanner(`Error: No records were committed.${failMsg}`);
+        return;
+      }
+      setBanner(`Committed ${r.committed_count} record(s) as Ready.${failMsg}`);
+      setSelectedRows([]);
+      gridRef.current?.api?.deselectAll();
+      await refreshAll();
     } finally {
       setBusy(false);
     }
@@ -650,6 +694,42 @@ export function Stage2PreparationWorkspace() {
         </div>
       </div>
 
+      {selectedRows.length > 0 && (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-primary/30 bg-primary/5 px-4 py-2.5 text-xs shadow-sm">
+          <span className="font-semibold tabular-nums">{selectedRows.length} record(s) selected</span>
+          <div className="flex flex-wrap items-center gap-2">
+            <select
+              aria-label="Bulk website readiness"
+              value={bulkWebsiteStatus}
+              onChange={(e) => setBulkWebsiteStatus(e.target.value as ChannelStatus)}
+              className="h-8 rounded-lg border bg-card px-2.5 text-xs font-medium"
+            >
+              <option value="ready">Website: Ready</option>
+              <option value="pending">Website: Pending</option>
+              <option value="not_selected">Website: Not Selected</option>
+            </select>
+            <button
+              type="button"
+              disabled={busy}
+              onClick={handleBulkCommit}
+              className="rounded-lg bg-primary px-3.5 py-1.5 font-semibold text-primary-foreground hover:opacity-90 disabled:opacity-50"
+            >
+              {busy ? "Committing..." : "Bulk Commit Ready"}
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setSelectedRows([]);
+                gridRef.current?.api?.deselectAll();
+              }}
+              className="ml-1 text-muted-foreground underline hover:text-foreground"
+            >
+              Clear Selection
+            </button>
+          </div>
+        </div>
+      )}
+
       {banner && (
         <div className="rounded-xl border bg-card px-4 py-2.5 text-xs flex items-center justify-between shadow-sm">
           <span>{banner}</span>
@@ -724,13 +804,16 @@ export function Stage2PreparationWorkspace() {
             </div>
           ) : (
             <AgGridReact<Stage2Row>
+              ref={gridRef}
               theme="legacy"
               rowData={(data?.items ?? []).slice((page - 1) * pageSize, page * pageSize)}
               columnDefs={colDefs}
               rowHeight={68}
               headerHeight={46}
+              rowSelection={{ mode: "multiRow", checkboxes: true, headerCheckbox: true, selectAll: "currentPage" }}
+              onSelectionChanged={(e) => setSelectedRows(e.api.getSelectedRows())}
               defaultColDef={{ sortable: true, resizable: true }}
-              getRowId={(p) => p.data.id}
+              getRowId={(p) => `${p.data.content_type}:${p.data.id}`}
               overlayNoRowsTemplate="<span>No approved records awaiting preparation.</span>"
             />
           )}

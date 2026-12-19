@@ -646,6 +646,56 @@ export async function commitBatchEligible(
   return { batch_id: batchId, committed_count: committed.length, failed_count: failed.length, committed, failed };
 }
 
+export async function commitSelectedRecords(
+  items: Array<{ type: Stage2ContentType; id: string }>,
+  options: { channels?: Partial<Record<PublishingChannel, ChannelStatus>>; notes?: string },
+  actorLabel: string
+) {
+  if (!items || items.length === 0) {
+    throw new ValidationError("At least one record must be selected.");
+  }
+
+  const seen = new Set<string>();
+  const uniqueItems = items.filter((item) => {
+    const key = `${item.type}:${item.id}`;
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+
+  const committed: Stage2Record[] = [];
+  const failed: Array<{ id: string; content_type: Stage2ContentType; title: string; reasons: string[] }> = [];
+
+  for (const item of uniqueItems) {
+    try {
+      const res = await commitPreparedContent(item.type, item.id, options, actorLabel);
+      committed.push(res);
+    } catch (err) {
+      let title = item.id;
+      try {
+        const rec = await getStage2Record(item.type, item.id);
+        title = getDisplayTitle(rec);
+      } catch {
+        // Record may not exist
+      }
+      failed.push({
+        id: item.id,
+        content_type: item.type,
+        title,
+        reasons: err instanceof ValidationError ? [err.message] : [err instanceof Error ? err.message : "Failed validation"]
+      });
+    }
+  }
+
+  return {
+    requested_count: uniqueItems.length,
+    committed_count: committed.length,
+    failed_count: failed.length,
+    committed,
+    failed
+  };
+}
+
 export async function reopenPreparation(
   type: Stage2ContentType,
   id: string,
