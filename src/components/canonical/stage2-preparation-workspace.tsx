@@ -6,7 +6,7 @@ import { useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { AgGridReact } from "ag-grid-react";
 import { AllCommunityModule, ColDef, ICellRendererParams, ModuleRegistry } from "ag-grid-community";
-import { CheckCircle2, ChevronRight, Filter, FolderArchive, RefreshCw, Search, Trash2, X } from "lucide-react";
+import { AlertTriangle, CheckCircle2, ChevronRight, Filter, FolderArchive, RefreshCw, Search, Trash2, X } from "lucide-react";
 import { GridPagination } from "@/components/shared/grid-pagination";
 import { useThemeStore } from "@/components/providers/app-providers";
 import {
@@ -534,13 +534,10 @@ export function Stage2PreparationWorkspace() {
               </span>
             );
           }
-          if (r.readiness.image_status === "missing") {
-            return <span className="text-xs text-muted-foreground">None</span>;
-          }
           return (
-            <span className="inline-flex items-center gap-1 text-xs text-emerald-700 dark:text-emerald-400">
-              <CheckCircle2 className="h-3.5 w-3.5" />
-              <span>External URL</span>
+            <span className="inline-flex items-center gap-1 text-xs text-amber-700 dark:text-amber-400">
+              <AlertTriangle className="h-3.5 w-3.5" />
+              <span>{r.readiness.image_status === "missing" ? "Missing" : "External URL"}</span>
             </span>
           );
         }
@@ -552,13 +549,12 @@ export function Stage2PreparationWorkspace() {
           const st = p.data?.website_status ?? "pending";
           return (
             <span
-              className={`rounded-full px-2.5 py-0.5 text-[11px] font-medium border ${
-                st === "ready" || st === "published"
-                  ? "bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/60 dark:text-emerald-300"
-                  : st === "pending"
-                    ? "bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-950/60 dark:text-amber-300"
-                    : "bg-muted text-muted-foreground border-transparent"
-              }`}
+              className={`rounded-full px-2.5 py-0.5 text-[11px] font-medium border ${st === "ready" || st === "published"
+                ? "bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/60 dark:text-emerald-300"
+                : st === "pending"
+                  ? "bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-950/60 dark:text-amber-300"
+                  : "bg-muted text-muted-foreground border-transparent"
+                }`}
             >
               {CHANNEL_STATUS_LABELS[st]}
             </span>
@@ -636,9 +632,8 @@ export function Stage2PreparationWorkspace() {
                 setType(t.key);
                 setActiveRow(null);
               }}
-              className={`rounded-md px-3 py-1.5 text-xs font-medium transition-all ${
-                type === t.key ? "bg-card text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"
-              }`}
+              className={`rounded-md px-3 py-1.5 text-xs font-medium transition-all ${type === t.key ? "bg-card text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"
+                }`}
             >
               {t.label}
             </button>
@@ -651,6 +646,7 @@ export function Stage2PreparationWorkspace() {
           <span>In Progress: <strong className="text-amber-600">{stats.in_progress}</strong></span>
           <span>Needs Revision: <strong className="text-rose-600">{stats.needs_revision}</strong></span>
           <span>Ready: <strong className="text-emerald-600">{stats.ready}</strong></span>
+          <span>Unstored Images: <strong className="text-amber-600">{stats.missing_image}</strong></span>
         </div>
       </div>
 
@@ -756,556 +752,556 @@ export function Stage2PreparationWorkspace() {
       {activeRow && draftForm && (() => {
         const activeType = activeRow.content_type;
         return (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4 backdrop-blur-sm sm:p-6"
-          onClick={(e) => e.target === e.currentTarget && setActiveRow(null)}
-        >
-          <div className="relative flex max-h-[92dvh] w-full max-w-4xl flex-col overflow-hidden rounded-3xl border bg-card shadow-2xl">
-            <div className="relative flex shrink-0 flex-col items-center border-b px-14 py-5 text-center sm:py-6">
-              <h2 className="break-words text-xl font-bold tracking-tight text-foreground sm:text-2xl">
-                {activeType === "business" ? activeRow.business_name : activeRow.title}
-              </h2>
-              <p className="mt-1 text-xs text-muted-foreground">
-                {activeType.toUpperCase()} • Version v{activeRow.preparation_version} • {PREPARATION_STATUS_LABELS[activeRow.preparation_status]}
-              </p>
-              <button
-                type="button"
-                onClick={() => setActiveRow(null)}
-                aria-label="Close modal"
-                className="absolute right-4 top-4 rounded-xl p-2 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground sm:right-5 sm:top-5"
-              >
-                <X className="h-5 w-5" />
-              </button>
-            </div>
+          <div
+            className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4 backdrop-blur-sm sm:p-6"
+            onClick={(e) => e.target === e.currentTarget && setActiveRow(null)}
+          >
+            <div className="relative flex max-h-[92dvh] w-full max-w-4xl flex-col overflow-hidden rounded-3xl border bg-card shadow-2xl">
+              <div className="relative flex shrink-0 flex-col items-center border-b px-14 py-5 text-center sm:py-6">
+                <h2 className="break-words text-xl font-bold tracking-tight text-foreground sm:text-2xl">
+                  {activeType === "business" ? activeRow.business_name : activeRow.title}
+                </h2>
+                <p className="mt-1 text-xs text-muted-foreground">
+                  {activeType.toUpperCase()} • Version v{activeRow.preparation_version} • {PREPARATION_STATUS_LABELS[activeRow.preparation_status]}
+                </p>
+                <button
+                  type="button"
+                  onClick={() => setActiveRow(null)}
+                  aria-label="Close modal"
+                  className="absolute right-4 top-4 rounded-xl p-2 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground sm:right-5 sm:top-5"
+                >
+                  <X className="h-5 w-5" />
+                </button>
+              </div>
 
-            <div className="flex-1 space-y-6 overflow-y-auto overscroll-contain p-6 sm:p-8">
-              {modalError && (
-                <div role="alert" className="rounded-xl border border-rose-300 bg-rose-50/80 px-4 py-3 text-xs font-medium text-rose-800 dark:bg-rose-950/40 dark:text-rose-200">
-                  {modalError}
-                </div>
-              )}
-              {activeRow.readiness.issues.length > 0 && (
-                <div className="space-y-2 rounded-2xl border border-amber-300 bg-amber-50/70 p-4 text-sm dark:bg-amber-950/30">
-                  <p className="font-semibold text-amber-900 dark:text-amber-300">Readiness Checks</p>
-                  <ul className="list-disc space-y-1 pl-5 text-xs text-amber-800 dark:text-amber-200">
-                    {activeRow.readiness.issues.map((iss) => (
-                      <li key={iss}>{iss}</li>
-                    ))}
-                  </ul>
-                </div>
-              )}
-
-              <section className="space-y-4">
-                {activeType !== "offer" && (
-                  <ImageUploader
-                    type={activeType}
-                    recordId={activeRow.id}
-                    imagePath={activeRow.image_path}
-                    storedImageUrl={activeRow.permanent_image_url}
-                    externalImageUrl={activeRow.image_url}
-                    onUpdated={() => {
-                      refreshAll();
-                    }}
-                  />
-                )}
-                <Field label="Image Alt Text">
-                  <input
-                    value={draftForm.image_alt_text}
-                    onChange={(e) => updateField("image_alt_text", e.target.value)}
-                    placeholder="Descriptive alt text for accessibility and SEO"
-                    className={INPUT_CLASS}
-                  />
-                </Field>
-              </section>
-
-              <section className="space-y-4 border-t border-border/60 pt-6">
-                <h3 className="text-xs font-semibold uppercase tracking-[0.12em] text-muted-foreground">
-                  Content Draft
-                </h3>
-                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                  <Field label={`Draft ${activeType === "business" ? "Business Name" : "Title"}`} className="sm:col-span-2">
-                    <input
-                      value={draftForm.title}
-                      onChange={(e) => updateField("title", e.target.value)}
-                      className={INPUT_CLASS}
-                    />
-                  </Field>
-
-                  <Field label={activeType === "business" ? "Business Category" : "Category"}>
-                    <input
-                      value={draftForm.category}
-                      onChange={(e) => updateField("category", e.target.value)}
-                      className={INPUT_CLASS}
-                    />
-                  </Field>
-
-                  {activeType === "event" && (
-                    <Field label="Event Type">
-                      <input
-                        value={draftForm.event_type}
-                        onChange={(e) => updateField("event_type", e.target.value)}
-                        className={INPUT_CLASS}
-                      />
-                    </Field>
-                  )}
-
-                  {activeType === "business" && (
-                    <Field label="Subcategory">
-                      <input
-                        value={draftForm.subcategory}
-                        onChange={(e) => updateField("subcategory", e.target.value)}
-                        className={INPUT_CLASS}
-                      />
-                    </Field>
-                  )}
-
-                  {activeType === "offer" && (
-                    <Field label="Business Name">
-                      <input
-                        value={draftForm.business_name}
-                        onChange={(e) => updateField("business_name", e.target.value)}
-                        className={INPUT_CLASS}
-                      />
-                    </Field>
-                  )}
-
-                  <Field label="Tags (comma-separated)" className="sm:col-span-2">
-                    <input
-                      value={draftForm.tags}
-                      onChange={(e) => updateField("tags", e.target.value)}
-                      placeholder="e.g. family-friendly, bondi, weekend"
-                      className={INPUT_CLASS}
-                    />
-                  </Field>
-
-                  <Field label="Short Description" className="sm:col-span-2">
-                    <textarea
-                      rows={2}
-                      value={draftForm.short_description}
-                      onChange={(e) => updateField("short_description", e.target.value)}
-                      className={TEXTAREA_CLASS}
-                    />
-                  </Field>
-
-                  <Field label="Draft Description" className="sm:col-span-2">
-                    <textarea
-                      rows={4}
-                      value={draftForm.description}
-                      onChange={(e) => updateField("description", e.target.value)}
-                      className={TEXTAREA_CLASS}
-                    />
-                  </Field>
-                </div>
-
-                {activeRow.original_snapshot && (
-                  <div className="space-y-1.5 rounded-xl border bg-background/70 p-4 text-xs">
-                    <span className="font-semibold text-muted-foreground">Original Approved Description</span>
-                    <p className="whitespace-pre-wrap leading-relaxed text-foreground/85">
-                      {(activeRow.original_snapshot.description as string | undefined) || "—"}
-                    </p>
+              <div className="flex-1 space-y-6 overflow-y-auto overscroll-contain p-6 sm:p-8">
+                {modalError && (
+                  <div role="alert" className="rounded-xl border border-rose-300 bg-rose-50/80 px-4 py-3 text-xs font-medium text-rose-800 dark:bg-rose-950/40 dark:text-rose-200">
+                    {modalError}
                   </div>
                 )}
-              </section>
+                {activeRow.readiness.issues.length > 0 && (
+                  <div className="space-y-2 rounded-2xl border border-amber-300 bg-amber-50/70 p-4 text-sm dark:bg-amber-950/30">
+                    <p className="font-semibold text-amber-900 dark:text-amber-300">Readiness Checks</p>
+                    <ul className="list-disc space-y-1 pl-5 text-xs text-amber-800 dark:text-amber-200">
+                      {activeRow.readiness.issues.map((iss) => (
+                        <li key={iss}>{iss}</li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
 
-              {activeType === "event" && (
+                <section className="space-y-4">
+                  {activeType !== "offer" && (
+                    <ImageUploader
+                      type={activeType}
+                      recordId={activeRow.id}
+                      imagePath={activeRow.image_path}
+                      storedImageUrl={activeRow.permanent_image_url}
+                      externalImageUrl={activeRow.image_url}
+                      onUpdated={() => {
+                        refreshAll();
+                      }}
+                    />
+                  )}
+                  <Field label="Image Alt Text">
+                    <input
+                      value={draftForm.image_alt_text}
+                      onChange={(e) => updateField("image_alt_text", e.target.value)}
+                      placeholder="Descriptive alt text for accessibility and SEO"
+                      className={INPUT_CLASS}
+                    />
+                  </Field>
+                </section>
+
                 <section className="space-y-4 border-t border-border/60 pt-6">
                   <h3 className="text-xs font-semibold uppercase tracking-[0.12em] text-muted-foreground">
-                    Dates, Times & Pricing
+                    Content Draft
                   </h3>
                   <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                    <Field label="Starts At">
+                    <Field label={`Draft ${activeType === "business" ? "Business Name" : "Title"}`} className="sm:col-span-2">
                       <input
-                        type="datetime-local"
-                        value={draftForm.starts_at}
-                        onChange={(e) => updateField("starts_at", e.target.value)}
+                        value={draftForm.title}
+                        onChange={(e) => updateField("title", e.target.value)}
                         className={INPUT_CLASS}
                       />
                     </Field>
-                    <Field label="Ends At">
+
+                    <Field label={activeType === "business" ? "Business Category" : "Category"}>
                       <input
-                        type="datetime-local"
-                        value={draftForm.ends_at}
-                        onChange={(e) => updateField("ends_at", e.target.value)}
+                        value={draftForm.category}
+                        onChange={(e) => updateField("category", e.target.value)}
                         className={INPUT_CLASS}
                       />
                     </Field>
-                    <Field label="Event Date">
-                      <input
-                        type="date"
-                        value={draftForm.event_date}
-                        onChange={(e) => updateField("event_date", e.target.value)}
-                        className={INPUT_CLASS}
-                      />
-                    </Field>
-                    <Field label="Timezone">
-                      <input
-                        value={draftForm.timezone}
-                        onChange={(e) => updateField("timezone", e.target.value)}
-                        className={INPUT_CLASS}
-                      />
-                    </Field>
-                    <Field label="Start Time">
-                      <input
-                        value={draftForm.start_time}
-                        onChange={(e) => updateField("start_time", e.target.value)}
-                        placeholder="e.g. 10:00 AM"
-                        className={INPUT_CLASS}
-                      />
-                    </Field>
-                    <Field label="End Time">
-                      <input
-                        value={draftForm.end_time}
-                        onChange={(e) => updateField("end_time", e.target.value)}
-                        placeholder="e.g. 4:00 PM"
-                        className={INPUT_CLASS}
-                      />
-                    </Field>
-                    <div className="flex items-center gap-3 pt-2 sm:col-span-2">
-                      <input
-                        id="stage2-is-free"
-                        type="checkbox"
-                        checked={draftForm.is_free}
-                        onChange={(e) => updateField("is_free", e.target.checked)}
-                        className="h-4 w-4 rounded border"
-                      />
-                      <label htmlFor="stage2-is-free" className="text-sm font-semibold text-foreground">
-                        Free Event
-                      </label>
-                    </div>
-                    {!draftForm.is_free && (
-                      <Field label="Ticket Price (AUD)">
+
+                    {activeType === "event" && (
+                      <Field label="Event Type">
                         <input
-                          type="number"
-                          step="0.01"
-                          min="0"
-                          value={draftForm.ticket_price}
-                          onChange={(e) => updateField("ticket_price", e.target.value)}
-                          placeholder="0.00"
+                          value={draftForm.event_type}
+                          onChange={(e) => updateField("event_type", e.target.value)}
                           className={INPUT_CLASS}
                         />
                       </Field>
                     )}
-                    <Field label="Ticket URL">
+
+                    {activeType === "business" && (
+                      <Field label="Subcategory">
+                        <input
+                          value={draftForm.subcategory}
+                          onChange={(e) => updateField("subcategory", e.target.value)}
+                          className={INPUT_CLASS}
+                        />
+                      </Field>
+                    )}
+
+                    {activeType === "offer" && (
+                      <Field label="Business Name">
+                        <input
+                          value={draftForm.business_name}
+                          onChange={(e) => updateField("business_name", e.target.value)}
+                          className={INPUT_CLASS}
+                        />
+                      </Field>
+                    )}
+
+                    <Field label="Tags (comma-separated)" className="sm:col-span-2">
                       <input
-                        type="url"
-                        value={draftForm.ticket_url}
-                        onChange={(e) => updateField("ticket_url", e.target.value)}
+                        value={draftForm.tags}
+                        onChange={(e) => updateField("tags", e.target.value)}
+                        placeholder="e.g. family-friendly, bondi, weekend"
                         className={INPUT_CLASS}
                       />
                     </Field>
-                    <Field label="Booking Info" className="sm:col-span-2">
-                      <input
-                        value={draftForm.booking_info}
-                        onChange={(e) => updateField("booking_info", e.target.value)}
-                        className={INPUT_CLASS}
+
+                    <Field label="Short Description" className="sm:col-span-2">
+                      <textarea
+                        rows={2}
+                        value={draftForm.short_description}
+                        onChange={(e) => updateField("short_description", e.target.value)}
+                        className={TEXTAREA_CLASS}
+                      />
+                    </Field>
+
+                    <Field label="Draft Description" className="sm:col-span-2">
+                      <textarea
+                        rows={4}
+                        value={draftForm.description}
+                        onChange={(e) => updateField("description", e.target.value)}
+                        className={TEXTAREA_CLASS}
                       />
                     </Field>
                   </div>
-                </section>
-              )}
 
-              {activeType === "offer" && (
+                  {activeRow.original_snapshot && (
+                    <div className="space-y-1.5 rounded-xl border bg-background/70 p-4 text-xs">
+                      <span className="font-semibold text-muted-foreground">Original Approved Description</span>
+                      <p className="whitespace-pre-wrap leading-relaxed text-foreground/85">
+                        {(activeRow.original_snapshot.description as string | undefined) || "—"}
+                      </p>
+                    </div>
+                  )}
+                </section>
+
+                {activeType === "event" && (
+                  <section className="space-y-4 border-t border-border/60 pt-6">
+                    <h3 className="text-xs font-semibold uppercase tracking-[0.12em] text-muted-foreground">
+                      Dates, Times & Pricing
+                    </h3>
+                    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                      <Field label="Starts At">
+                        <input
+                          type="datetime-local"
+                          value={draftForm.starts_at}
+                          onChange={(e) => updateField("starts_at", e.target.value)}
+                          className={INPUT_CLASS}
+                        />
+                      </Field>
+                      <Field label="Ends At">
+                        <input
+                          type="datetime-local"
+                          value={draftForm.ends_at}
+                          onChange={(e) => updateField("ends_at", e.target.value)}
+                          className={INPUT_CLASS}
+                        />
+                      </Field>
+                      <Field label="Event Date">
+                        <input
+                          type="date"
+                          value={draftForm.event_date}
+                          onChange={(e) => updateField("event_date", e.target.value)}
+                          className={INPUT_CLASS}
+                        />
+                      </Field>
+                      <Field label="Timezone">
+                        <input
+                          value={draftForm.timezone}
+                          onChange={(e) => updateField("timezone", e.target.value)}
+                          className={INPUT_CLASS}
+                        />
+                      </Field>
+                      <Field label="Start Time">
+                        <input
+                          value={draftForm.start_time}
+                          onChange={(e) => updateField("start_time", e.target.value)}
+                          placeholder="e.g. 10:00 AM"
+                          className={INPUT_CLASS}
+                        />
+                      </Field>
+                      <Field label="End Time">
+                        <input
+                          value={draftForm.end_time}
+                          onChange={(e) => updateField("end_time", e.target.value)}
+                          placeholder="e.g. 4:00 PM"
+                          className={INPUT_CLASS}
+                        />
+                      </Field>
+                      <div className="flex items-center gap-3 pt-2 sm:col-span-2">
+                        <input
+                          id="stage2-is-free"
+                          type="checkbox"
+                          checked={draftForm.is_free}
+                          onChange={(e) => updateField("is_free", e.target.checked)}
+                          className="h-4 w-4 rounded border"
+                        />
+                        <label htmlFor="stage2-is-free" className="text-sm font-semibold text-foreground">
+                          Free Event
+                        </label>
+                      </div>
+                      {!draftForm.is_free && (
+                        <Field label="Ticket Price (AUD)">
+                          <input
+                            type="number"
+                            step="0.01"
+                            min="0"
+                            value={draftForm.ticket_price}
+                            onChange={(e) => updateField("ticket_price", e.target.value)}
+                            placeholder="0.00"
+                            className={INPUT_CLASS}
+                          />
+                        </Field>
+                      )}
+                      <Field label="Ticket URL">
+                        <input
+                          type="url"
+                          value={draftForm.ticket_url}
+                          onChange={(e) => updateField("ticket_url", e.target.value)}
+                          className={INPUT_CLASS}
+                        />
+                      </Field>
+                      <Field label="Booking Info" className="sm:col-span-2">
+                        <input
+                          value={draftForm.booking_info}
+                          onChange={(e) => updateField("booking_info", e.target.value)}
+                          className={INPUT_CLASS}
+                        />
+                      </Field>
+                    </div>
+                  </section>
+                )}
+
+                {activeType === "offer" && (
+                  <section className="space-y-4 border-t border-border/60 pt-6">
+                    <h3 className="text-xs font-semibold uppercase tracking-[0.12em] text-muted-foreground">
+                      Offer Details & Validity
+                    </h3>
+                    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                      <Field label="Starts At">
+                        <input
+                          type="datetime-local"
+                          value={draftForm.starts_at}
+                          onChange={(e) => updateField("starts_at", e.target.value)}
+                          className={INPUT_CLASS}
+                        />
+                      </Field>
+                      <Field label="Expires At">
+                        <input
+                          type="datetime-local"
+                          value={draftForm.expires_at}
+                          onChange={(e) => updateField("expires_at", e.target.value)}
+                          className={INPUT_CLASS}
+                        />
+                      </Field>
+                      <Field label="Discount Info" className="sm:col-span-2">
+                        <input
+                          value={draftForm.discount_info}
+                          onChange={(e) => updateField("discount_info", e.target.value)}
+                          className={INPUT_CLASS}
+                        />
+                      </Field>
+                      <Field label="Offer Terms" className="sm:col-span-2">
+                        <textarea
+                          rows={2}
+                          value={draftForm.offer_terms}
+                          onChange={(e) => updateField("offer_terms", e.target.value)}
+                          className={TEXTAREA_CLASS}
+                        />
+                      </Field>
+                      <Field label="Redemption Instructions" className="sm:col-span-2">
+                        <textarea
+                          rows={2}
+                          value={draftForm.redemption_instructions}
+                          onChange={(e) => updateField("redemption_instructions", e.target.value)}
+                          className={TEXTAREA_CLASS}
+                        />
+                      </Field>
+                    </div>
+                  </section>
+                )}
+
                 <section className="space-y-4 border-t border-border/60 pt-6">
                   <h3 className="text-xs font-semibold uppercase tracking-[0.12em] text-muted-foreground">
-                    Offer Details & Validity
+                    Location & Contact
                   </h3>
                   <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                    <Field label="Starts At">
+                    <Field label="Suburb">
                       <input
-                        type="datetime-local"
-                        value={draftForm.starts_at}
-                        onChange={(e) => updateField("starts_at", e.target.value)}
+                        value={draftForm.suburb}
+                        onChange={(e) => updateField("suburb", e.target.value)}
                         className={INPUT_CLASS}
                       />
                     </Field>
-                    <Field label="Expires At">
+                    {activeType !== "offer" && (
+                      <Field label="Address">
+                        <input
+                          value={draftForm.address}
+                          onChange={(e) => updateField("address", e.target.value)}
+                          className={INPUT_CLASS}
+                        />
+                      </Field>
+                    )}
+                    {activeType === "event" && (
+                      <>
+                        <Field label="Venue">
+                          <input
+                            value={draftForm.venue}
+                            onChange={(e) => updateField("venue", e.target.value)}
+                            className={INPUT_CLASS}
+                          />
+                        </Field>
+                        <Field label="Organizer">
+                          <input
+                            value={draftForm.organizer}
+                            onChange={(e) => updateField("organizer", e.target.value)}
+                            className={INPUT_CLASS}
+                          />
+                        </Field>
+                        <Field label="Contact Information" className="sm:col-span-2">
+                          <input
+                            value={draftForm.contact_information}
+                            onChange={(e) => updateField("contact_information", e.target.value)}
+                            className={INPUT_CLASS}
+                          />
+                        </Field>
+                      </>
+                    )}
+                    {activeType === "business" && (
+                      <>
+                        <Field label="Contact Name">
+                          <input
+                            value={draftForm.contact_name}
+                            onChange={(e) => updateField("contact_name", e.target.value)}
+                            className={INPUT_CLASS}
+                          />
+                        </Field>
+                        <Field label="Phone">
+                          <input
+                            value={draftForm.phone}
+                            onChange={(e) => updateField("phone", e.target.value)}
+                            className={INPUT_CLASS}
+                          />
+                        </Field>
+                        <Field label="Email">
+                          <input
+                            type="email"
+                            value={draftForm.email}
+                            onChange={(e) => updateField("email", e.target.value)}
+                            className={INPUT_CLASS}
+                          />
+                        </Field>
+                        <Field label="Website URL">
+                          <input
+                            type="url"
+                            value={draftForm.website_url}
+                            onChange={(e) => updateField("website_url", e.target.value)}
+                            className={INPUT_CLASS}
+                          />
+                        </Field>
+                        <Field label="Operating Hours" className="sm:col-span-2">
+                          <input
+                            value={draftForm.operating_hours}
+                            onChange={(e) => updateField("operating_hours", e.target.value)}
+                            className={INPUT_CLASS}
+                          />
+                        </Field>
+                        <Field label="Facebook URL">
+                          <input
+                            type="url"
+                            value={draftForm.facebook_url}
+                            onChange={(e) => updateField("facebook_url", e.target.value)}
+                            className={INPUT_CLASS}
+                          />
+                        </Field>
+                        <Field label="Instagram URL">
+                          <input
+                            type="url"
+                            value={draftForm.instagram_url}
+                            onChange={(e) => updateField("instagram_url", e.target.value)}
+                            className={INPUT_CLASS}
+                          />
+                        </Field>
+                        <Field label="LinkedIn URL" className="sm:col-span-2">
+                          <input
+                            type="url"
+                            value={draftForm.linkedin_url}
+                            onChange={(e) => updateField("linkedin_url", e.target.value)}
+                            className={INPUT_CLASS}
+                          />
+                        </Field>
+                      </>
+                    )}
+                  </div>
+                </section>
+
+                <section className="space-y-4 border-t border-border/60 pt-6">
+                  <h3 className="text-xs font-semibold uppercase tracking-[0.12em] text-muted-foreground">
+                    Source & SEO Metadata
+                  </h3>
+                  <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                    <Field label="Source URL" className="sm:col-span-2">
                       <input
-                        type="datetime-local"
-                        value={draftForm.expires_at}
-                        onChange={(e) => updateField("expires_at", e.target.value)}
+                        type="url"
+                        value={draftForm.source_url}
+                        onChange={(e) => updateField("source_url", e.target.value)}
                         className={INPUT_CLASS}
                       />
                     </Field>
-                    <Field label="Discount Info" className="sm:col-span-2">
+                    <Field label="SEO Title">
                       <input
-                        value={draftForm.discount_info}
-                        onChange={(e) => updateField("discount_info", e.target.value)}
+                        value={draftForm.seo_title}
+                        onChange={(e) => updateField("seo_title", e.target.value)}
                         className={INPUT_CLASS}
                       />
                     </Field>
-                    <Field label="Offer Terms" className="sm:col-span-2">
+                    <Field label="SEO Keywords">
+                      <input
+                        value={draftForm.seo_keywords}
+                        onChange={(e) => updateField("seo_keywords", e.target.value)}
+                        placeholder="comma-separated keywords"
+                        className={INPUT_CLASS}
+                      />
+                    </Field>
+                    <Field label="SEO Description" className="sm:col-span-2">
                       <textarea
                         rows={2}
-                        value={draftForm.offer_terms}
-                        onChange={(e) => updateField("offer_terms", e.target.value)}
-                        className={TEXTAREA_CLASS}
-                      />
-                    </Field>
-                    <Field label="Redemption Instructions" className="sm:col-span-2">
-                      <textarea
-                        rows={2}
-                        value={draftForm.redemption_instructions}
-                        onChange={(e) => updateField("redemption_instructions", e.target.value)}
+                        value={draftForm.seo_description}
+                        onChange={(e) => updateField("seo_description", e.target.value)}
                         className={TEXTAREA_CLASS}
                       />
                     </Field>
                   </div>
                 </section>
-              )}
 
-              <section className="space-y-4 border-t border-border/60 pt-6">
-                <h3 className="text-xs font-semibold uppercase tracking-[0.12em] text-muted-foreground">
-                  Location & Contact
-                </h3>
-                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                  <Field label="Suburb">
-                    <input
-                      value={draftForm.suburb}
-                      onChange={(e) => updateField("suburb", e.target.value)}
-                      className={INPUT_CLASS}
-                    />
-                  </Field>
-                  {activeType !== "offer" && (
-                    <Field label="Address">
-                      <input
-                        value={draftForm.address}
-                        onChange={(e) => updateField("address", e.target.value)}
-                        className={INPUT_CLASS}
-                      />
-                    </Field>
-                  )}
-                  {activeType === "event" && (
-                    <>
-                      <Field label="Venue">
-                        <input
-                          value={draftForm.venue}
-                          onChange={(e) => updateField("venue", e.target.value)}
-                          className={INPUT_CLASS}
-                        />
-                      </Field>
-                      <Field label="Organizer">
-                        <input
-                          value={draftForm.organizer}
-                          onChange={(e) => updateField("organizer", e.target.value)}
-                          className={INPUT_CLASS}
-                        />
-                      </Field>
-                      <Field label="Contact Information" className="sm:col-span-2">
-                        <input
-                          value={draftForm.contact_information}
-                          onChange={(e) => updateField("contact_information", e.target.value)}
-                          className={INPUT_CLASS}
-                        />
-                      </Field>
-                    </>
-                  )}
-                  {activeType === "business" && (
-                    <>
-                      <Field label="Contact Name">
-                        <input
-                          value={draftForm.contact_name}
-                          onChange={(e) => updateField("contact_name", e.target.value)}
-                          className={INPUT_CLASS}
-                        />
-                      </Field>
-                      <Field label="Phone">
-                        <input
-                          value={draftForm.phone}
-                          onChange={(e) => updateField("phone", e.target.value)}
-                          className={INPUT_CLASS}
-                        />
-                      </Field>
-                      <Field label="Email">
-                        <input
-                          type="email"
-                          value={draftForm.email}
-                          onChange={(e) => updateField("email", e.target.value)}
-                          className={INPUT_CLASS}
-                        />
-                      </Field>
-                      <Field label="Website URL">
-                        <input
-                          type="url"
-                          value={draftForm.website_url}
-                          onChange={(e) => updateField("website_url", e.target.value)}
-                          className={INPUT_CLASS}
-                        />
-                      </Field>
-                      <Field label="Operating Hours" className="sm:col-span-2">
-                        <input
-                          value={draftForm.operating_hours}
-                          onChange={(e) => updateField("operating_hours", e.target.value)}
-                          className={INPUT_CLASS}
-                        />
-                      </Field>
-                      <Field label="Facebook URL">
-                        <input
-                          type="url"
-                          value={draftForm.facebook_url}
-                          onChange={(e) => updateField("facebook_url", e.target.value)}
-                          className={INPUT_CLASS}
-                        />
-                      </Field>
-                      <Field label="Instagram URL">
-                        <input
-                          type="url"
-                          value={draftForm.instagram_url}
-                          onChange={(e) => updateField("instagram_url", e.target.value)}
-                          className={INPUT_CLASS}
-                        />
-                      </Field>
-                      <Field label="LinkedIn URL" className="sm:col-span-2">
-                        <input
-                          type="url"
-                          value={draftForm.linkedin_url}
-                          onChange={(e) => updateField("linkedin_url", e.target.value)}
-                          className={INPUT_CLASS}
-                        />
-                      </Field>
-                    </>
-                  )}
-                </div>
-              </section>
-
-              <section className="space-y-4 border-t border-border/60 pt-6">
-                <h3 className="text-xs font-semibold uppercase tracking-[0.12em] text-muted-foreground">
-                  Source & SEO Metadata
-                </h3>
-                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                  <Field label="Source URL" className="sm:col-span-2">
-                    <input
-                      type="url"
-                      value={draftForm.source_url}
-                      onChange={(e) => updateField("source_url", e.target.value)}
-                      className={INPUT_CLASS}
-                    />
-                  </Field>
-                  <Field label="SEO Title">
-                    <input
-                      value={draftForm.seo_title}
-                      onChange={(e) => updateField("seo_title", e.target.value)}
-                      className={INPUT_CLASS}
-                    />
-                  </Field>
-                  <Field label="SEO Keywords">
-                    <input
-                      value={draftForm.seo_keywords}
-                      onChange={(e) => updateField("seo_keywords", e.target.value)}
-                      placeholder="comma-separated keywords"
-                      className={INPUT_CLASS}
-                    />
-                  </Field>
-                  <Field label="SEO Description" className="sm:col-span-2">
+                <section className="space-y-4 border-t border-border/60 pt-6">
+                  <Field label="Preparation Notes">
                     <textarea
-                      rows={2}
-                      value={draftForm.seo_description}
-                      onChange={(e) => updateField("seo_description", e.target.value)}
+                      rows={3}
+                      value={draftNotes}
+                      onChange={(e) => setDraftNotes(e.target.value)}
                       className={TEXTAREA_CLASS}
                     />
                   </Field>
-                </div>
-              </section>
+                </section>
 
-              <section className="space-y-4 border-t border-border/60 pt-6">
-                <Field label="Preparation Notes">
-                  <textarea
-                    rows={3}
-                    value={draftNotes}
-                    onChange={(e) => setDraftNotes(e.target.value)}
-                    className={TEXTAREA_CLASS}
-                  />
-                </Field>
-              </section>
+                <section className="space-y-3 border-t border-border/60 pt-6">
+                  <h3 className="text-xs font-semibold uppercase tracking-[0.12em] text-muted-foreground">
+                    Channel Readiness (Stage 2 Never Auto-Publishes)
+                  </h3>
+                  <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                    {(["website", "facebook", "instagram", "email"] as const).map((ch) => (
+                      <Field key={ch} label={ch.charAt(0).toUpperCase() + ch.slice(1)}>
+                        <select
+                          value={channels[ch]}
+                          onChange={(e) => setChannels({ ...channels, [ch]: e.target.value as ChannelStatus })}
+                          className={INPUT_CLASS}
+                        >
+                          <option value="not_selected">Not Selected</option>
+                          <option value="pending">Pending</option>
+                          <option value="ready">Ready</option>
+                        </select>
+                      </Field>
+                    ))}
+                  </div>
+                </section>
+              </div>
 
-              <section className="space-y-3 border-t border-border/60 pt-6">
-                <h3 className="text-xs font-semibold uppercase tracking-[0.12em] text-muted-foreground">
-                  Channel Readiness (Stage 2 Never Auto-Publishes)
-                </h3>
-                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                  {(["website", "facebook", "instagram", "email"] as const).map((ch) => (
-                    <Field key={ch} label={ch.charAt(0).toUpperCase() + ch.slice(1)}>
-                      <select
-                        value={channels[ch]}
-                        onChange={(e) => setChannels({ ...channels, [ch]: e.target.value as ChannelStatus })}
-                        className={INPUT_CLASS}
-                      >
-                        <option value="not_selected">Not Selected</option>
-                        <option value="pending">Pending</option>
-                        <option value="ready">Ready</option>
-                      </select>
-                    </Field>
-                  ))}
-                </div>
-              </section>
-            </div>
-
-            <div className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-t bg-card px-6 py-4 sm:px-8">
-              <span className="text-xs text-muted-foreground">
-                Save Draft keeps status In Progress (for QA review). Commit Ready marks Ready to Publish.
-              </span>
-              <div className="flex flex-wrap items-center gap-3">
-                <button
-                  type="button"
-                  disabled={busy}
-                  onClick={() =>
-                    runStage2Action(
-                      {
-                        action: "update_draft",
-                        type: activeType,
-                        id: activeRow.id,
-                        expected_version: activeRow.preparation_version,
-                        notes: draftNotes,
-                        draft: buildDraftPayload(draftForm, activeType)
-                      },
-                      "Saved Stage 2 draft (In Progress)."
-                    )
-                  }
-                  className="h-11 rounded-xl border bg-card px-6 text-sm font-semibold transition-colors hover:bg-muted disabled:opacity-50"
-                >
-                  Save Draft
-                </button>
-
-                {activeRow.preparation_status === "ready" && (
+              <div className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-t bg-card px-6 py-4 sm:px-8">
+                <span className="text-xs text-muted-foreground">
+                  Save Draft keeps status In Progress (for QA review). Commit Ready marks Ready to Publish.
+                </span>
+                <div className="flex flex-wrap items-center gap-3">
                   <button
                     type="button"
                     disabled={busy}
                     onClick={() =>
                       runStage2Action(
-                        { action: "reopen", type: activeType, id: activeRow.id, reason: "Reopened for revision" },
-                        "Reopened for revision."
+                        {
+                          action: "update_draft",
+                          type: activeType,
+                          id: activeRow.id,
+                          expected_version: activeRow.preparation_version,
+                          notes: draftNotes,
+                          draft: buildDraftPayload(draftForm, activeType)
+                        },
+                        "Saved Stage 2 draft (In Progress)."
                       )
                     }
-                    className="inline-flex h-11 items-center gap-1.5 rounded-xl border px-5 text-sm font-semibold transition-colors hover:bg-muted disabled:opacity-50"
+                    className="h-11 rounded-xl border bg-card px-6 text-sm font-semibold transition-colors hover:bg-muted disabled:opacity-50"
                   >
-                    <RefreshCw className="h-4 w-4" />
-                    <span>Reopen</span>
+                    Save Draft
                   </button>
-                )}
 
-                <button
-                  type="button"
-                  disabled={busy}
-                  onClick={() =>
-                    runStage2Action(
-                      {
-                        action: "commit",
-                        type: activeType,
-                        id: activeRow.id,
-                        expected_version: activeRow.preparation_version,
-                        channels,
-                        notes: draftNotes
-                      },
-                      "Committed final prepared content."
-                    )
-                  }
-                  className="h-11 rounded-xl bg-primary px-6 text-sm font-semibold text-primary-foreground shadow-sm transition-opacity hover:opacity-90 disabled:opacity-50"
-                >
-                  Commit Ready
-                </button>
+                  {activeRow.preparation_status === "ready" && (
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={() =>
+                        runStage2Action(
+                          { action: "reopen", type: activeType, id: activeRow.id, reason: "Reopened for revision" },
+                          "Reopened for revision."
+                        )
+                      }
+                      className="inline-flex h-11 items-center gap-1.5 rounded-xl border px-5 text-sm font-semibold transition-colors hover:bg-muted disabled:opacity-50"
+                    >
+                      <RefreshCw className="h-4 w-4" />
+                      <span>Reopen</span>
+                    </button>
+                  )}
+
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() =>
+                      runStage2Action(
+                        {
+                          action: "commit",
+                          type: activeType,
+                          id: activeRow.id,
+                          expected_version: activeRow.preparation_version,
+                          channels,
+                          notes: draftNotes
+                        },
+                        "Committed final prepared content."
+                      )
+                    }
+                    className="h-11 rounded-xl bg-primary px-6 text-sm font-semibold text-primary-foreground shadow-sm transition-opacity hover:opacity-90 disabled:opacity-50"
+                  >
+                    Commit Ready
+                  </button>
+                </div>
               </div>
             </div>
           </div>
-        </div>
         );
       })()}
 
