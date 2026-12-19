@@ -43,7 +43,7 @@ export async function GET(request: Request) {
 }
 
 const createSchema = z.object({
-  type: z.enum(["event", "business"]),
+  type: z.enum(["event", "business", "offer"]),
   data: z.record(z.unknown())
 });
 
@@ -52,7 +52,10 @@ export async function POST(request: Request) {
   try {
     const actor = await getActiveHumanOperator(request);
     const { type, data } = createSchema.parse(await parseJsonBody(request));
-    requirePermission(actor, type === "event" ? "events.create" : "businesses.create");
+    requirePermission(
+      actor,
+      type === "event" ? "events.create" : type === "business" ? "businesses.create" : "offers.create"
+    );
     const created = await createCanonicalRecord(type, data, actor.name);
     return apiSuccess(created, 201, requestId);
   } catch (err) {
@@ -63,25 +66,25 @@ export async function POST(request: Request) {
 const patchSchema = z.discriminatedUnion("action", [
   z.object({
     action: z.literal("update"),
-    type: z.enum(["event", "business"]),
+    type: z.enum(["event", "business", "offer"]),
     id: z.string().uuid(),
     patch: z.record(z.unknown())
   }),
   z.object({
     action: z.literal("bulk_transition"),
-    type: z.enum(["event", "business"]),
+    type: z.enum(["event", "business", "offer"]),
     ids: z.array(z.string().uuid()).min(1),
     target_status: z.enum(["pending_screening", "rejected", "accepted", "preparing", "ready_to_publish"]),
     review_notes: z.string().optional()
   }),
   z.object({
     action: z.literal("publish_nv"),
-    type: z.enum(["event", "business"]),
+    type: z.enum(["event", "business", "offer"]),
     id: z.string().uuid()
   }),
   z.object({
     action: z.literal("remove_image"),
-    type: z.enum(["event", "business"]),
+    type: z.enum(["event", "business", "offer"]),
     id: z.string().uuid()
   })
 ]);
@@ -93,13 +96,19 @@ export async function PATCH(request: Request) {
     const body = patchSchema.parse(await parseJsonBody(request));
 
     if (body.action === "update") {
-      requirePermission(actor, body.type === "event" ? "events.update" : "businesses.update");
+      requirePermission(
+        actor,
+        body.type === "event" ? "events.update" : body.type === "business" ? "businesses.update" : "offers.update"
+      );
       const updated = await updateCanonicalRecord(body.type, body.id, body.patch, actor.name);
       return apiSuccess(updated, 200, requestId);
     }
 
     if (body.action === "bulk_transition") {
-      requirePermission(actor, body.type === "event" ? "events.review" : "businesses.review");
+      requirePermission(
+        actor,
+        body.type === "event" ? "events.review" : body.type === "business" ? "businesses.review" : "offers.review"
+      );
       const result = await bulkTransitionRecords(
         body.type,
         body.ids,
@@ -111,7 +120,10 @@ export async function PATCH(request: Request) {
     }
 
     if (body.action === "remove_image") {
-      requirePermission(actor, body.type === "event" ? "events.update" : "businesses.update");
+      requirePermission(
+        actor,
+        body.type === "event" ? "events.update" : body.type === "business" ? "businesses.update" : "offers.update"
+      );
       const updated = await removeCanonicalImage(body.type, body.id, actor.name);
       return apiSuccess(updated, 200, requestId);
     }

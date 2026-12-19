@@ -99,16 +99,57 @@ export interface CanonicalBusinessRow {
   updated_at: string;
 }
 
-export type CanonicalRow = CanonicalEventRow | CanonicalBusinessRow;
+export interface CanonicalOfferRow {
+  id: string;
+  title: string;
+  slug: string;
+  short_description: string | null;
+  description: string | null;
+  category: string;
+  business_id: string | null;
+  business_name: string | null;
+  discount_info: string | null;
+  offer_terms: string | null;
+  starts_at: string | null;
+  expires_at: string | null;
+  redemption_instructions: string | null;
+  suburb: string | null;
+  tags: string[];
+  source_url: string | null;
+  image_url: string | null;
+  image_path: string | null;
+  permanent_image_url?: string | null;
+  stored_image_url?: string | null;
+  preparation_status?: string;
+  preparation_version?: number;
+  preparation_draft?: Record<string, unknown> | null;
+  status: WorkflowStatus;
+  review_notes: string | null;
+  approved_at: string | null;
+  approved_by: string | null;
+  is_published: boolean;
+  published_url: string | null;
+  published_at: string | null;
+  external_record_id: string | null;
+  last_publish_error: string | null;
+  created_by: string;
+  updated_by: string | null;
+  created_at: string;
+  updated_at: string;
+}
 
-function tableName(type: CanonicalContentType): "events" | "businesses" {
-  return type === "event" ? "events" : "businesses";
+export type CanonicalRow = CanonicalEventRow | CanonicalBusinessRow | CanonicalOfferRow;
+
+function tableName(type: CanonicalContentType): "events" | "businesses" | "offers" {
+  if (type === "event") return "events";
+  if (type === "business") return "businesses";
+  return "offers";
 }
 
 function getTitle(row: CanonicalRow, type: CanonicalContentType): string {
-  return type === "event"
-    ? (row as CanonicalEventRow).title
-    : (row as CanonicalBusinessRow).business_name;
+  return type === "business"
+    ? (row as CanonicalBusinessRow).business_name
+    : (row as CanonicalEventRow | CanonicalOfferRow).title;
 }
 
 const STORAGE_BUCKET = "ops-media";
@@ -172,15 +213,17 @@ export async function listCanonicalRecords(type: CanonicalContentType, filter: L
   }
 
   if (filter.category) {
-    query = query.eq(type === "event" ? "category" : "business_category", filter.category);
+    query = query.eq(type === "business" ? "business_category" : "category", filter.category);
   }
 
   if (filter.search && filter.search.trim()) {
     const q = filter.search.trim();
     if (type === "event") {
       query = query.or(`title.ilike.%${q}%,venue.ilike.%${q}%,suburb.ilike.%${q}%`);
-    } else {
+    } else if (type === "business") {
       query = query.or(`business_name.ilike.%${q}%,suburb.ilike.%${q}%,address.ilike.%${q}%`);
+    } else {
+      query = query.or(`title.ilike.%${q}%,business_name.ilike.%${q}%,suburb.ilike.%${q}%`);
     }
   }
 
@@ -264,6 +307,36 @@ export async function createCanonicalRecord(
     return data as CanonicalEventRow;
   }
 
+  if (type === "offer") {
+    const title = String(input.title ?? "").trim();
+    if (!title) throw new ValidationError("Offer title is required.");
+    const row = {
+      id,
+      title,
+      slug: `${slugify(title)}-${id.slice(0, 6)}`,
+      short_description: input.short_description ? String(input.short_description) : null,
+      description: input.description ? String(input.description) : null,
+      category: String(input.category || "general"),
+      business_id: input.business_id ? String(input.business_id) : null,
+      business_name: input.business_name ? String(input.business_name) : null,
+      discount_info: input.discount_info ? String(input.discount_info) : null,
+      offer_terms: input.offer_terms ? String(input.offer_terms) : null,
+      starts_at: input.starts_at ? String(input.starts_at) : null,
+      expires_at: input.expires_at ? String(input.expires_at) : null,
+      redemption_instructions: input.redemption_instructions ? String(input.redemption_instructions) : null,
+      suburb: input.suburb ? String(input.suburb) : null,
+      tags: Array.isArray(input.tags) ? input.tags.map(String) : [],
+      source_url: input.source_url ? String(input.source_url) : null,
+      image_url: input.image_url ? String(input.image_url) : null,
+      status: "pending_screening",
+      created_by: actorLabel,
+      updated_by: actorLabel
+    };
+    const { data, error } = await sb.from("offers").insert(row).select("*").single();
+    if (error) throw new AppError("DB_INSERT_ERROR", error.message, 500);
+    return data as CanonicalOfferRow;
+  }
+
   const businessName = String(input.business_name ?? "").trim();
   if (!businessName) throw new ValidationError("Business name is required.");
 
@@ -330,7 +403,14 @@ export async function updateCanonicalRecord(
     "image_path", "review_notes"
   ]);
 
-  const allowed = type === "event" ? allowedEventFields : allowedBizFields;
+  const allowedOfferFields = new Set([
+    "title", "short_description", "description", "category", "business_id", "business_name",
+    "discount_info", "offer_terms", "starts_at", "expires_at", "redemption_instructions",
+    "suburb", "tags", "source_url", "image_url", "image_path", "review_notes"
+  ]);
+
+  const allowed =
+    type === "event" ? allowedEventFields : type === "business" ? allowedBizFields : allowedOfferFields;
   const updateData: Record<string, unknown> = { updated_by: actorLabel };
   let materialChanged = false;
 
@@ -720,6 +800,80 @@ export async function publishCanonicalRecordToNV(
         beforeData: { status: record.status, is_published: record.is_published },
         afterData: { status: "ready_to_publish", is_published: true, published_url: publishedUrl },
         metadata: { entity_type: "event", record_id: id, outcome: "success" }
+      });
+      return (await attachSignedUrls([updated as CanonicalRow]))[0]!;
+    }
+
+    if (type === "offer") {
+      const offer = record as CanonicalOfferRow;
+      let extBizId: string | null = null;
+      if (offer.business_id) {
+        const { data: linkedBiz } = await sb
+          .from("businesses")
+          .select("external_record_id")
+          .eq("id", offer.business_id)
+          .maybeSingle();
+        extBizId = linkedBiz?.external_record_id ?? null;
+      }
+
+      const { data: dealType } = await nv
+        .from("deal_types")
+        .select("id")
+        .eq("slug", offer.category)
+        .maybeSingle();
+
+      const { data: saved, error } = await nv
+        .from("deals")
+        .upsert(
+          {
+            business_id: extBizId,
+            deal_type_id: dealType?.id ?? null,
+            title: offer.title,
+            slug: offer.slug,
+            short_description: offer.short_description,
+            description: offer.description,
+            offer_text: offer.discount_info ?? offer.short_description ?? offer.title,
+            start_at: offer.starts_at,
+            expires_at: offer.expires_at,
+            website_url: offer.source_url,
+            image_url: effectiveImageUrl,
+            members_only: false,
+            status: "published",
+            published_at: nowIso
+          },
+          { onConflict: "slug" }
+        )
+        .select("id, slug, published_at")
+        .single();
+      if (error) throw new Error(error.message);
+
+      const publishedUrl = `https://www.neighbourhoodvoice.com.au/deals/${saved.slug}`;
+      const { data: updated } = await sb
+        .from("offers")
+        .update({
+          status: "ready_to_publish",
+          preparation_status: "ready",
+          website_status: "published",
+          is_published: true,
+          published_url: publishedUrl,
+          published_at: saved.published_at ?? nowIso,
+          external_record_id: saved.id,
+          last_publish_error: null,
+          updated_by: actorLabel
+        })
+        .eq("id", id)
+        .select("*")
+        .single();
+      await writeAuditLog({
+        actorType: actorTypeFromLabel(actorLabel),
+        actorId: null,
+        actorLabel,
+        action: "canonical.published",
+        resourceType: "offer",
+        resourceId: id,
+        beforeData: { status: record.status, is_published: record.is_published },
+        afterData: { status: "ready_to_publish", is_published: true, published_url: publishedUrl },
+        metadata: { entity_type: "offer", record_id: id, outcome: "success" }
       });
       return (await attachSignedUrls([updated as CanonicalRow]))[0]!;
     }

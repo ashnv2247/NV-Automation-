@@ -17,7 +17,10 @@ export async function GET(request: Request) {
     const actor = await authenticateAgentFromRequest(request);
     const url = new URL(request.url);
     const type = (url.searchParams.get("type") ?? "event") as CanonicalContentType;
-    requirePermission(actor, type === "event" ? "events.read" : "businesses.read");
+    requirePermission(
+      actor,
+      type === "event" ? "events.read" : type === "business" ? "businesses.read" : "offers.read"
+    );
 
     const stage = (url.searchParams.get("stage") ?? "all") as WorkflowStage;
     const status = (url.searchParams.get("status") || undefined) as WorkflowStatus | undefined;
@@ -44,7 +47,7 @@ export async function GET(request: Request) {
 }
 
 const createSchema = z.object({
-  type: z.enum(["event", "business"]),
+  type: z.enum(["event", "business", "offer"]),
   data: z.record(z.unknown())
 });
 
@@ -53,7 +56,10 @@ export async function POST(request: Request) {
   try {
     const actor = await authenticateAgentFromRequest(request);
     const { type, data } = createSchema.parse(await parseJsonBody(request));
-    requirePermission(actor, type === "event" ? "events.create" : "businesses.create");
+    requirePermission(
+      actor,
+      type === "event" ? "events.create" : type === "business" ? "businesses.create" : "offers.create"
+    );
     const created = await createCanonicalRecord(type, data, actor.agent_code);
     return apiSuccess(created, 201, requestId);
   } catch (err) {
@@ -64,20 +70,20 @@ export async function POST(request: Request) {
 const patchSchema = z.discriminatedUnion("action", [
   z.object({
     action: z.literal("update"),
-    type: z.enum(["event", "business"]),
+    type: z.enum(["event", "business", "offer"]),
     id: z.string().uuid(),
     patch: z.record(z.unknown())
   }),
   z.object({
     action: z.literal("bulk_transition"),
-    type: z.enum(["event", "business"]),
+    type: z.enum(["event", "business", "offer"]),
     ids: z.array(z.string().uuid()).min(1),
     target_status: z.enum(["pending_screening", "rejected", "accepted", "preparing", "ready_to_publish"]),
     review_notes: z.string().optional()
   }),
   z.object({
     action: z.literal("report_publication"),
-    type: z.enum(["event", "business"]),
+    type: z.enum(["event", "business", "offer"]),
     id: z.string().uuid(),
     success: z.boolean(),
     published_url: z.string().optional().nullable(),
@@ -94,13 +100,19 @@ export async function PATCH(request: Request) {
     const body = patchSchema.parse(await parseJsonBody(request));
 
     if (body.action === "update") {
-      requirePermission(actor, body.type === "event" ? "events.update" : "businesses.update");
+      requirePermission(
+        actor,
+        body.type === "event" ? "events.update" : body.type === "business" ? "businesses.update" : "offers.update"
+      );
       const updated = await updateCanonicalRecord(body.type, body.id, body.patch, actor.agent_code);
       return apiSuccess(updated, 200, requestId);
     }
 
     if (body.action === "bulk_transition") {
-      requirePermission(actor, body.type === "event" ? "events.update" : "businesses.update");
+      requirePermission(
+        actor,
+        body.type === "event" ? "events.update" : body.type === "business" ? "businesses.update" : "offers.update"
+      );
       const result = await bulkTransitionRecords(
         body.type,
         body.ids,

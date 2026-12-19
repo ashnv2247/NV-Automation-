@@ -1,4 +1,4 @@
-export type CanonicalContentType = "event" | "business";
+export type CanonicalContentType = "event" | "business" | "offer";
 export type Stage2ContentType = "event" | "business" | "offer";
 
 export type WorkflowStatus =

@@ -59,6 +59,17 @@ const BIZ_CATEGORIES = [
   { slug: "professional-services", label: "Professional Services" }
 ];
 
+const OFFER_CATEGORIES = [
+  { slug: "general", label: "General" },
+  { slug: "discount", label: "Discount" },
+  { slug: "offer", label: "Special Offer" },
+  { slug: "coupon", label: "Coupon" },
+  { slug: "voucher", label: "Voucher" },
+  { slug: "bundle", label: "Bundle" },
+  { slug: "freebie", label: "Freebie" },
+  { slug: "happy-hour", label: "Happy Hour" }
+];
+
 const CATEGORY_PILL_COLORS: Record<string, string> = {
   family: "bg-sky-50 text-sky-700 border-sky-200/80 dark:bg-sky-950/60 dark:text-sky-300 dark:border-sky-800/60",
   "food-and-drink": "bg-amber-50 text-amber-800 border-amber-200/80 dark:bg-amber-950/60 dark:text-amber-300 dark:border-amber-800/60",
@@ -82,7 +93,7 @@ const CATEGORY_PILL_COLORS: Record<string, string> = {
 };
 
 const CATEGORY_LABEL_MAP = Object.fromEntries(
-  [...EVENT_CATEGORIES, ...BIZ_CATEGORIES].map((c) => [c.slug, c.label])
+  [...EVENT_CATEGORIES, ...BIZ_CATEGORIES, ...OFFER_CATEGORIES].map((c) => [c.slug, c.label])
 );
 
 const STATUS_STYLES: Record<WorkflowStatus, { pill: string; dot: string }> = {
@@ -139,6 +150,9 @@ interface GenericRecord {
   booking_info?: string | null;
   operating_hours?: string | null;
   contact_name?: string | null;
+  discount_info?: string | null;
+  offer_terms?: string | null;
+  expires_at?: string | null;
   source_url?: string | null;
   image_url?: string | null;
   image_path: string | null;
@@ -185,7 +199,9 @@ export function CanonicalGridPage({
 
   // Create form state
   const [cTitle, setCTitle] = useState("");
-  const [cCategory, setCCategory] = useState(type === "event" ? "community" : "eats");
+  const [cCategory, setCCategory] = useState(
+    type === "event" ? "community" : type === "business" ? "eats" : "general"
+  );
   const [cSuburb, setCSuburb] = useState("Maroubra");
   const [cVenue, setCVenue] = useState("");
   const [cAddress, setCAddress] = useState("");
@@ -198,7 +214,8 @@ export function CanonicalGridPage({
   const [cFile, setCFile] = useState<File | null>(null);
   const [saving, setSaving] = useState(false);
 
-  const categories = type === "event" ? EVENT_CATEGORIES : BIZ_CATEGORIES;
+  const categories =
+    type === "event" ? EVENT_CATEGORIES : type === "business" ? BIZ_CATEGORIES : OFFER_CATEGORIES;
 
   useEffect(() => {
     setStatusFilter("");
@@ -314,17 +331,27 @@ export function CanonicalGridPage({
               image_url: cImageUrl || null,
               description: cDescription || null
             }
-          : {
-              business_name: cTitle,
-              business_category: cCategory,
-              suburb: cSuburb,
-              address: cAddress || null,
-              phone: cPhone || null,
-              website_url: cWebsite || null,
-              source_url: cSourceUrl || null,
-              image_url: cImageUrl || null,
-              description: cDescription || null
-            };
+          : type === "business"
+            ? {
+                business_name: cTitle,
+                business_category: cCategory,
+                suburb: cSuburb,
+                address: cAddress || null,
+                phone: cPhone || null,
+                website_url: cWebsite || null,
+                source_url: cSourceUrl || null,
+                image_url: cImageUrl || null,
+                description: cDescription || null
+              }
+            : {
+                title: cTitle,
+                category: cCategory,
+                suburb: cSuburb,
+                discount_info: cVenue || null,
+                source_url: cSourceUrl || null,
+                image_url: cImageUrl || null,
+                description: cDescription || null
+              };
 
       const res = await fetch("/api/ops/canonical", {
         method: "POST",
@@ -416,12 +443,12 @@ export function CanonicalGridPage({
   const colDefs = useMemo<ColDef<GenericRecord>[]>(() => {
 
     const nameCol: ColDef<GenericRecord> = {
-      headerName: type === "event" ? "Event" : "Business",
-      field: type === "event" ? "title" : "business_name",
+      headerName: type === "event" ? "Event" : type === "business" ? "Business" : "Offer",
+      field: type === "business" ? "business_name" : "title",
       minWidth: 240,
       flex: 2,
       cellRenderer: (p: ICellRendererParams<GenericRecord>) => {
-        const label = (type === "event" ? p.data?.title : p.data?.business_name) ?? "";
+        const label = (type === "business" ? p.data?.business_name : p.data?.title) ?? "";
         const sub = p.data?.updated_at ? `Updated ${formatShortDate(p.data.updated_at)}` : "";
         const src = p.data?.stored_image_url || p.data?.image_url || "";
         const initial = String(label || "?").slice(0, 1).toUpperCase();
@@ -477,30 +504,56 @@ export function CanonicalGridPage({
               </div>
             )
           }
-        : {
-            headerName: "Contact",
-            field: "phone",
-            width: 148,
-            cellRenderer: (p: ICellRendererParams<GenericRecord>) => (
-              <div className="min-w-0 py-1">
-                <div className="truncate text-[13px] font-medium text-foreground tabular-nums">
-                  {p.data?.phone || "No phone"}
+        : type === "business"
+          ? {
+              headerName: "Contact",
+              field: "phone",
+              width: 148,
+              cellRenderer: (p: ICellRendererParams<GenericRecord>) => (
+                <div className="min-w-0 py-1">
+                  <div className="truncate text-[13px] font-medium text-foreground tabular-nums">
+                    {p.data?.phone || "No phone"}
+                  </div>
+                  <div className="truncate text-[11px] text-muted-foreground">
+                    {p.data?.email || "No email"}
+                  </div>
                 </div>
-                <div className="truncate text-[11px] text-muted-foreground">
-                  {p.data?.email || "No email"}
+              )
+            }
+          : {
+              headerName: "Expires",
+              field: "expires_at",
+              width: 148,
+              cellRenderer: (p: ICellRendererParams<GenericRecord>) => (
+                <div className="min-w-0 py-1">
+                  <div className="truncate text-[13px] font-medium text-foreground tabular-nums">
+                    {formatShortDate(p.data?.expires_at)}
+                  </div>
+                  <div className="truncate text-[11px] text-muted-foreground">
+                    {p.data?.discount_info || "Offer"}
+                  </div>
                 </div>
-              </div>
-            )
-          };
+              )
+            };
 
     const locationCol: ColDef<GenericRecord> = {
-      headerName: type === "event" ? "Venue" : "Location",
+      headerName: type === "event" ? "Venue" : type === "business" ? "Location" : "Business / Suburb",
       minWidth: 155,
       flex: 1.2,
       cellRenderer: (p: ICellRendererParams<GenericRecord>) => {
         if (!p.data) return null;
-        const line1 = type === "event" ? (p.data.venue || "No venue") : (p.data.suburb || "No suburb");
-        const line2 = type === "event" ? (p.data.suburb || "Suburb pending") : (p.data.address || "Address pending");
+        const line1 =
+          type === "event"
+            ? p.data.venue || "No venue"
+            : type === "business"
+              ? p.data.suburb || "No suburb"
+              : p.data.business_name || "No business";
+        const line2 =
+          type === "event"
+            ? p.data.suburb || "Suburb pending"
+            : type === "business"
+              ? p.data.address || "Address pending"
+              : p.data.suburb || "Suburb pending";
         return (
           <div className="min-w-0 py-1">
             <div className="truncate text-[13px] font-medium text-foreground">{line1}</div>
@@ -520,7 +573,9 @@ export function CanonicalGridPage({
         const checks =
           type === "event"
             ? [rec.title, rec.description, rec.category, rec.starts_at, rec.venue, rec.suburb, rec.stored_image_url || rec.image_url]
-            : [rec.business_name, rec.description, rec.business_category, rec.suburb, rec.address, rec.phone || rec.email, rec.stored_image_url || rec.image_url];
+            : type === "business"
+              ? [rec.business_name, rec.description, rec.business_category, rec.suburb, rec.address, rec.phone || rec.email, rec.stored_image_url || rec.image_url]
+              : [rec.title, rec.description, rec.category, rec.discount_info, rec.suburb, rec.stored_image_url || rec.image_url];
         const filled = checks.filter(Boolean).length;
         const pct = Math.round((filled / checks.length) * 100);
         const barColor = pct >= 85 ? "bg-emerald-500" : pct >= 55 ? "bg-blue-600" : "bg-amber-500";
@@ -542,7 +597,7 @@ export function CanonicalGridPage({
 
     const categoryCol: ColDef<GenericRecord> = {
       headerName: "Category",
-      field: type === "event" ? "category" : "business_category",
+      field: type === "business" ? "business_category" : "category",
       width: 145,
       cellRenderer: (p: ICellRendererParams<GenericRecord>) => {
         const slug = String(p.value ?? "").trim();
@@ -684,7 +739,7 @@ export function CanonicalGridPage({
           className="inline-flex items-center gap-1.5 rounded-md bg-primary px-3.5 py-2 text-xs font-medium text-primary-foreground shadow-sm hover:opacity-90 transition-opacity self-start sm:self-auto"
         >
           <Plus className="h-4 w-4" aria-hidden="true" />
-          <span>New {type === "event" ? "Event" : "Business"}</span>
+          <span>New {type === "event" ? "Event" : type === "business" ? "Business" : "Offer"}</span>
         </button>
       </div>
 
@@ -695,7 +750,8 @@ export function CanonicalGridPage({
             {(
               [
                 { key: "event", label: "Events" },
-                { key: "business", label: "Business Profiles" }
+                { key: "business", label: "Business Profiles" },
+                { key: "offer", label: "Offers" }
               ] as const
             ).map((opt) => (
               <button
@@ -1070,7 +1126,7 @@ export function CanonicalGridPage({
 
             <div className="shrink-0 border-b px-6 pb-5 pt-7 text-center sm:px-8">
               <h2 className="break-words px-8 text-xl font-bold leading-snug tracking-tight sm:text-2xl">
-                {type === "event" ? activeRecord.title : activeRecord.business_name}
+                {type === "business" ? activeRecord.business_name : activeRecord.title}
               </h2>
               <div className="mt-2.5 flex flex-wrap items-center justify-center gap-2.5 text-xs text-muted-foreground">
                 <span className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-0.5 text-xs font-medium ${STATUS_STYLES[activeRecord.status].pill}`}>
@@ -1104,14 +1160,14 @@ export function CanonicalGridPage({
                   Core Details
                 </h3>
                 <label className="block space-y-2">
-                  <span className="text-sm font-semibold text-foreground">{type === "event" ? "Title" : "Business Name"}</span>
+                  <span className="text-sm font-semibold text-foreground">{type === "business" ? "Business Name" : "Title"}</span>
                   <input
-                    value={(type === "event" ? activeRecord.title : activeRecord.business_name) ?? ""}
+                    value={(type === "business" ? activeRecord.business_name : activeRecord.title) ?? ""}
                     onChange={(e) =>
                       setActiveRecord(
-                        type === "event"
-                          ? { ...activeRecord, title: e.target.value }
-                          : { ...activeRecord, business_name: e.target.value }
+                        type === "business"
+                          ? { ...activeRecord, business_name: e.target.value }
+                          : { ...activeRecord, title: e.target.value }
                       )
                     }
                     className="h-11 w-full rounded-xl border bg-background px-4 text-base sm:text-sm"
@@ -1137,12 +1193,12 @@ export function CanonicalGridPage({
                   <label className="block space-y-2">
                     <span className="text-sm font-semibold text-foreground">Category</span>
                     <select
-                      value={(type === "event" ? activeRecord.category : activeRecord.business_category) ?? ""}
+                      value={(type === "business" ? activeRecord.business_category : activeRecord.category) ?? ""}
                       onChange={(e) =>
                         setActiveRecord(
-                          type === "event"
-                            ? { ...activeRecord, category: e.target.value }
-                            : { ...activeRecord, business_category: e.target.value }
+                          type === "business"
+                            ? { ...activeRecord, business_category: e.target.value }
+                            : { ...activeRecord, category: e.target.value }
                         )
                       }
                       className="h-11 w-full rounded-xl border bg-background px-4 text-base sm:text-sm"
