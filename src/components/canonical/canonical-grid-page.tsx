@@ -440,6 +440,49 @@ export function CanonicalGridPage({
     await refreshGrid();
   }
 
+  async function handleBulkPublish() {
+    const selectedRows = (data?.items ?? []).filter((r) => selectedIds.includes(r.id));
+    const eligibleIds = selectedRows
+      .filter((r) => r.status === "ready_to_publish" && !r.is_published)
+      .map((r) => r.id);
+    if (eligibleIds.length === 0) return;
+
+    setSaving(true);
+    setFeedbackBanner(null);
+    try {
+      const res = await fetch("/api/ops/canonical", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "bulk_publish_nv", type, ids: eligibleIds })
+      });
+      const json = await res.json();
+      if (!res.ok || !json.success) {
+        setFeedbackBanner(`Error: ${json.error?.message || "Bulk publish failed."}`);
+        return;
+      }
+      const r = json.data as {
+        published_count: number;
+        failed_count: number;
+        failed: Array<{ title: string; reason: string }>;
+      };
+      const failMsg =
+        r.failed_count > 0
+          ? ` (${r.failed_count} failed: ${r.failed.map((f) => `${f.title}: ${f.reason}`).join("; ")})`
+          : "";
+      if (r.published_count === 0) {
+        setFeedbackBanner(`Error: No records were published.${failMsg}`);
+        await refreshGrid();
+        return;
+      }
+      setFeedbackBanner(`Published ${r.published_count} record(s) to Neighbourhood Voice.${failMsg}`);
+      setSelectedIds([]);
+      gridRef.current?.api?.deselectAll();
+      await refreshGrid();
+    } finally {
+      setSaving(false);
+    }
+  }
+
   const colDefs = useMemo<ColDef<GenericRecord>[]>(() => {
 
     const nameCol: ColDef<GenericRecord> = {
@@ -782,10 +825,22 @@ export function CanonicalGridPage({
         const selectedRows = (data?.items ?? []).filter((r) => selectedIds.includes(r.id));
         const canMoveTo = (target: WorkflowStatus) =>
           selectedRows.some((r) => isValidTransition(r.status, target));
+        const canBulkPublish = selectedRows.some((r) => r.status === "ready_to_publish" && !r.is_published);
         return (
           <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-primary/30 bg-primary/5 px-4 py-2.5 text-xs shadow-sm">
             <span className="font-semibold tabular-nums">{selectedIds.length} records selected</span>
             <div className="flex flex-wrap items-center gap-2">
+              {canBulkPublish && (
+                <button
+                  type="button"
+                  disabled={saving}
+                  onClick={handleBulkPublish}
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-primary px-3 py-1.5 font-semibold text-primary-foreground hover:opacity-90 disabled:opacity-50 transition-opacity"
+                >
+                  <Globe className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>{saving ? "Publishing..." : "Bulk Publish to NV"}</span>
+                </button>
+              )}
               {canMoveTo("accepted") && (
                 <button type="button" onClick={() => handleBulkAction("accepted")} className="rounded-lg bg-emerald-600 px-3 py-1.5 font-medium text-white hover:bg-emerald-700 transition-colors">
                   Approve (Accept)

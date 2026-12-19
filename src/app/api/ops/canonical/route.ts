@@ -2,6 +2,7 @@ import { z } from "zod";
 import { apiError, apiSuccess, createRequestId, parseJsonBody } from "@/lib/api/response";
 import { getActiveHumanOperator } from "@/modules/auth/auth.service";
 import {
+  bulkPublishCanonicalRecordsToNV,
   bulkTransitionRecords,
   createCanonicalRecord,
   listCanonicalRecords,
@@ -83,6 +84,11 @@ const patchSchema = z.discriminatedUnion("action", [
     id: z.string().uuid()
   }),
   z.object({
+    action: z.literal("bulk_publish_nv"),
+    type: z.enum(["event", "business", "offer"]),
+    ids: z.array(z.string().uuid()).min(1)
+  }),
+  z.object({
     action: z.literal("remove_image"),
     type: z.enum(["event", "business", "offer"]),
     id: z.string().uuid()
@@ -129,6 +135,10 @@ export async function PATCH(request: Request) {
     }
 
     requirePermission(actor, "publications.retry");
+    if (body.action === "bulk_publish_nv") {
+      const result = await bulkPublishCanonicalRecordsToNV(body.type, body.ids, actor.name);
+      return apiSuccess(result, 200, requestId);
+    }
     const published = await publishCanonicalRecordToNV(body.type, body.id, actor.name);
     return apiSuccess(published, 200, requestId);
   } catch (err) {

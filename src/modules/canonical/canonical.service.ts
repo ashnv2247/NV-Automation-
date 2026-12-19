@@ -971,6 +971,52 @@ export async function publishCanonicalRecordToNV(
   }
 }
 
+export async function bulkPublishCanonicalRecordsToNV(
+  type: CanonicalContentType,
+  ids: string[],
+  actorLabel: string
+) {
+  if (!ids || ids.length === 0) {
+    throw new ValidationError("At least one record ID is required.");
+  }
+
+  const uniqueIds = [...new Set(ids)];
+  const published: Array<{ id: string; title: string; published_url: string | null }> = [];
+  const failed: Array<{ id: string; title: string; reason: string }> = [];
+
+  for (const id of uniqueIds) {
+    try {
+      const res = await publishCanonicalRecordToNV(type, id, actorLabel);
+      published.push({
+        id: res.id,
+        title: getTitle(res, type),
+        published_url: res.published_url
+      });
+    } catch (err) {
+      let title = id;
+      try {
+        const rec = await getCanonicalRecord(type, id);
+        title = getTitle(rec, type);
+      } catch {
+        // Record may not exist
+      }
+      failed.push({
+        id,
+        title,
+        reason: err instanceof Error ? err.message : "Publication failed."
+      });
+    }
+  }
+
+  return {
+    requested_count: uniqueIds.length,
+    published_count: published.length,
+    failed_count: failed.length,
+    published,
+    failed
+  };
+}
+
 export async function recordExternalPublicationOutcome(
   type: CanonicalContentType,
   id: string,
