@@ -120,21 +120,24 @@ function normalizeRecord(
   };
 }
 
-export async function listReviewBatches(filters?: {
-  status?: string;
-  batchType?: string;
-  search?: string;
-  sort?: "newest" | "oldest" | "awaiting" | "updated";
-}): Promise<{ batches: ReviewBatchSummary[]; metrics: HumanReviewOverviewMetrics }> {
+export async function listReviewBatches(
+  filters?: {
+    status?: string;
+    batchType?: string;
+    search?: string;
+    sort?: "newest" | "oldest" | "awaiting" | "updated";
+  },
+  allowAutoSync = true
+): Promise<{ batches: ReviewBatchSummary[]; metrics: HumanReviewOverviewMetrics }> {
   const sb = getSupabaseAdmin();
 
   const [batchesRes, decisionsRes, eventsRes, businessesRes, offersRes, magazinesRes] = await Promise.all([
     sb.from("review_batches").select("*").order("created_at", { ascending: false }).limit(200),
     sb.from("review_decisions").select("*"),
-    sb.from("events").select("id, batch_id, status, is_published, last_publish_error, permanent_image_url, image_url, published_at, title, suburb"),
-    sb.from("businesses").select("id, batch_id, status, is_published, last_publish_error, permanent_image_url, image_url, published_at, business_name, suburb"),
-    sb.from("offers").select("id, batch_id, status, is_published, last_publish_error, permanent_image_url, image_url, published_at, title, suburb"),
-    sb.from("magazines").select("id, batch_id, status, is_published, last_publish_error, permanent_image_url, cover_image_url, published_at, title, month, year")
+    sb.from("events").select("id, batch_id, status, preparation_status, is_published, last_publish_error, permanent_image_url, image_url, published_at, title, suburb"),
+    sb.from("businesses").select("id, batch_id, status, preparation_status, is_published, last_publish_error, permanent_image_url, image_url, published_at, business_name, suburb"),
+    sb.from("offers").select("id, batch_id, status, preparation_status, is_published, last_publish_error, permanent_image_url, image_url, published_at, title, suburb"),
+    sb.from("magazines").select("id, batch_id, status, preparation_status, is_published, last_publish_error, permanent_image_url, cover_image_url, published_at, title, month, year")
   ]);
 
   if (batchesRes.error) throw new AppError("DB_ERROR", batchesRes.error.message, 500);
@@ -158,15 +161,22 @@ export async function listReviewBatches(filters?: {
   let publishedThisMonth = 0;
   let unbatchedCount = 0;
 
+  let unbatchedDaily = 0;
+  let unbatchedMag = 0;
+
   const rowsByBatch = new Map<string, Array<{ type: ReviewContentType; row: Record<string, unknown> }>>();
   for (const entry of allTypedRows) {
     const bId = entry.row.batch_id as string | null;
+    const prep = String(entry.row.preparation_status ?? "");
+    const isQaReady = prep === "qa_passed" || prep === "ready";
     if (bId) {
       const list = rowsByBatch.get(bId) ?? [];
       list.push(entry);
       rowsByBatch.set(bId, list);
-    } else if (!entry.row.is_published && entry.row.status !== "rejected") {
+    } else if (!entry.row.is_published && entry.row.status !== "rejected" && isQaReady) {
       unbatchedCount += 1;
+      if (entry.type === "magazine") unbatchedMag += 1;
+      else unbatchedDaily += 1;
     }
 
     if (entry.row.is_published && entry.row.published_at) {
@@ -175,6 +185,16 @@ export async function listReviewBatches(filters?: {
         publishedThisMonth += 1;
       }
     }
+  }
+
+  if (allowAutoSync && (unbatchedDaily > 0 || unbatchedMag > 0)) {
+    if (unbatchedDaily > 0) {
+      await createOrSyncReviewBatch({ batch_type: "daily_content", actorLabel: "System Sync" });
+    }
+    if (unbatchedMag > 0) {
+      await createOrSyncReviewBatch({ batch_type: "magazine", actorLabel: "System Sync" });
+    }
+    return listReviewBatches(filters, false);
   }
 
   const unpublishedMag = (magazinesRes.data ?? []).find((m) => !m.is_published && m.status !== "rejected");
@@ -476,6 +496,7 @@ export async function createOrSyncReviewBatch(input: {
       .is("batch_id", null)
       .eq("is_published", false)
       .neq("status", "rejected")
+      .in("preparation_status", ["qa_passed", "ready"])
       .select("id");
     assignedCount += (updated ?? []).length;
   }
