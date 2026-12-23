@@ -137,10 +137,14 @@ export async function listReviewBatches(
     sb.from("events").select("id, batch_id, status, preparation_status, is_published, last_publish_error, permanent_image_url, image_url, published_at, title, suburb"),
     sb.from("businesses").select("id, batch_id, status, preparation_status, is_published, last_publish_error, permanent_image_url, image_url, published_at, business_name, suburb"),
     sb.from("offers").select("id, batch_id, status, preparation_status, is_published, last_publish_error, permanent_image_url, image_url, published_at, title, suburb"),
-    sb.from("magazines").select("id, batch_id, status, preparation_status, is_published, last_publish_error, permanent_image_url, cover_image_url, published_at, title, month, year")
+    sb.from("magazines").select("id, batch_id, status, preparation_status, is_published, last_publish_error, cover_image_url, published_at, title, month, year")
   ]);
 
   if (batchesRes.error) throw new AppError("DB_ERROR", batchesRes.error.message, 500);
+  if (eventsRes.error) throw new AppError("DB_ERROR", eventsRes.error.message, 500);
+  if (businessesRes.error) throw new AppError("DB_ERROR", businessesRes.error.message, 500);
+  if (offersRes.error) throw new AppError("DB_ERROR", offersRes.error.message, 500);
+  if (magazinesRes.error) throw new AppError("DB_ERROR", magazinesRes.error.message, 500);
 
   const decisionsMap = new Map<string, ReviewDecisionRecord>();
   for (const d of (decisionsRes.data ?? []) as ReviewDecisionRecord[]) {
@@ -168,7 +172,10 @@ export async function listReviewBatches(
   for (const entry of allTypedRows) {
     const bId = entry.row.batch_id as string | null;
     const prep = String(entry.row.preparation_status ?? "");
-    const isQaReady = prep === "qa_passed" || prep === "ready";
+    const isQaReady =
+      entry.type === "magazine"
+        ? prep === "prepared" || prep === "qa_passed" || prep === "ready"
+        : prep === "qa_passed" || prep === "ready";
     if (bId) {
       const list = rowsByBatch.get(bId) ?? [];
       list.push(entry);
@@ -288,7 +295,7 @@ export async function listReviewBatches(
   });
 
   const batchesAwaitingReview = batches.filter(
-    (b) => b.review_status !== "completed" && b.review_status !== "archived"
+    (b) => b.counts.remaining > 0 && b.review_status !== "completed" && b.review_status !== "archived"
   ).length;
   const itemsAwaitingReview = batches
     .filter((b) => b.review_status !== "completed" && b.review_status !== "archived")
@@ -488,6 +495,9 @@ export async function createOrSyncReviewBatch(input: {
           { type: "offer", table: "offers" }
         ];
 
+  const allowedPrepStatuses =
+    batchType === "magazine" ? ["prepared", "qa_passed", "ready"] : ["qa_passed", "ready"];
+
   let assignedCount = 0;
   for (const t of targetTypes) {
     const { data: updated } = await sb
@@ -496,7 +506,7 @@ export async function createOrSyncReviewBatch(input: {
       .is("batch_id", null)
       .eq("is_published", false)
       .neq("status", "rejected")
-      .in("preparation_status", ["qa_passed", "ready"])
+      .in("preparation_status", allowedPrepStatuses)
       .select("id");
     assignedCount += (updated ?? []).length;
   }

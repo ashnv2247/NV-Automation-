@@ -58,11 +58,13 @@ export function extractQaSummary(
 export function isQaPassed(
   preparationStatus: string | null | undefined,
   preparationVersion: number,
-  qa: QaSummary
+  qa: QaSummary,
+  contentType?: ReviewContentType
 ): { passed: boolean; stale: boolean } {
   const passedStatus =
     preparationStatus === "qa_passed" ||
     preparationStatus === "ready" ||
+    (contentType === "magazine" && preparationStatus === "prepared") ||
     qa.status === "approved" ||
     qa.status === "qa_passed";
 
@@ -112,7 +114,7 @@ export function evaluateRecordReadiness(
   const prepVersion = Number(row.preparation_version ?? 0);
   const prepDraft = (row.preparation_draft as Record<string, unknown> | null) ?? null;
   const qa = extractQaSummary(prepStatus, prepVersion, prepDraft);
-  const qaState = isQaPassed(prepStatus, prepVersion, qa);
+  const qaState = isQaPassed(prepStatus, prepVersion, qa, type);
   const staleDecision = isDecisionStale(decision, prepVersion);
 
   const warnings: string[] = [...qa.warnings];
