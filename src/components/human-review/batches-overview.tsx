@@ -400,6 +400,7 @@ export function HumanReviewOverview() {
                           src={src}
                           alt=""
                           loading="lazy"
+                          referrerPolicy="no-referrer"
                           className="h-full w-full object-cover"
                         />
                       ) : (

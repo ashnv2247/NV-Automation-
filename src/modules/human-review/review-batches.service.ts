@@ -21,6 +21,22 @@ const TABLES: Array<{ type: ReviewContentType; table: string }> = [
   { type: "magazine", table: "magazines" }
 ];
 
+function resolveDisplayImageUrl(url: string | null | undefined): string | null {
+  if (!url) return null;
+  const trimmed = url.trim();
+  if (!trimmed) return null;
+
+  const fileMatch = trimmed.match(/drive\.google\.com\/file\/d\/([a-zA-Z0-9_-]+)/);
+  if (fileMatch?.[1]) {
+    return `https://drive.google.com/thumbnail?id=${fileMatch[1]}&sz=w1200`;
+  }
+  const idMatch = trimmed.match(/drive\.google\.com\/(?:open|uc)\?[^#]*\bid=([a-zA-Z0-9_-]+)/);
+  if (idMatch?.[1]) {
+    return `https://drive.google.com/thumbnail?id=${idMatch[1]}&sz=w1200`;
+  }
+  return trimmed;
+}
+
 function normalizeRecord(
   type: ReviewContentType,
   row: Record<string, unknown>,
@@ -32,11 +48,12 @@ function normalizeRecord(
   const qa = extractQaSummary(prepStatus, prepVersion, prepDraft);
   const eligibility = evaluateRecordReadiness(type, row, decision);
 
-  const storedImage =
+  const storedImage = resolveDisplayImageUrl(
     (row.permanent_image_url as string | null) ??
-    (row.cover_image_url as string | null) ??
-    null;
-  const fallbackImage = (row.image_url as string | null) ?? storedImage ?? null;
+      (row.cover_image_url as string | null) ??
+      null
+  );
+  const fallbackImage = resolveDisplayImageUrl((row.image_url as string | null) ?? null) ?? storedImage ?? null;
 
   const title =
     type === "business"
@@ -229,10 +246,11 @@ export async function listReviewBatches(
       else if (type === "offer") offers += 1;
       else if (type === "magazine") magazines += 1;
 
-      const img =
+      const img = resolveDisplayImageUrl(
         (row.permanent_image_url as string | null) ??
-        (row.cover_image_url as string | null) ??
-        (row.image_url as string | null);
+          (row.cover_image_url as string | null) ??
+          (row.image_url as string | null)
+      );
       if (img && preview_images.length < 3) preview_images.push(img);
 
       if (row.is_published) published += 1;

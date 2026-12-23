@@ -284,6 +284,7 @@ export function ContentInspectionPanel({
             <img
               src={imgSrc}
               alt={item.title}
+              referrerPolicy="no-referrer"
               className={`w-full object-cover ${item.content_type === "magazine" ? "max-h-72" : "aspect-[16/10]"}`}
             />
             <button
@@ -842,7 +843,7 @@ export function ContentInspectionPanel({
           className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-6"
           onClick={() => setLightboxOpen(false)}
         >
-          <img src={imgSrc} alt={item.title} className="max-h-[90dvh] max-w-[90vw] rounded-[12px] object-contain" />
+          <img src={imgSrc} alt={item.title} referrerPolicy="no-referrer" className="max-h-[90dvh] max-w-[90vw] rounded-[12px] object-contain" />
         </div>
       )}
     </aside>

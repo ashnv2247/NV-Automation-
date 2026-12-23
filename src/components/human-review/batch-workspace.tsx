@@ -735,7 +735,7 @@ export function BatchWorkspace({ batchId }: { batchId: string }) {
                               <div className="flex items-center gap-3">
                                 <div className="h-10 w-14 shrink-0 overflow-hidden rounded-[6px] border border-[var(--hr-border)] bg-[var(--hr-warm)]">
                                   {img ? (
-                                    <img src={img} alt="" className="h-full w-full object-cover" />
+                                    <img src={img} alt="" referrerPolicy="no-referrer" className="h-full w-full object-cover" />
                                   ) : (
                                     <div className="flex h-full w-full items-center justify-center text-[10px] text-[var(--hr-muted)]">
                                       No img

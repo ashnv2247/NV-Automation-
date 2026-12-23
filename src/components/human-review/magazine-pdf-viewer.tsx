@@ -8,11 +8,30 @@ interface MagazinePdfViewerProps {
   title: string;
 }
 
+function resolveEmbedPdfUrl(url: string): string {
+  const match = url.match(/drive\.google\.com\/file\/d\/([a-zA-Z0-9_-]+)/);
+  if (match?.[1]) {
+    return `https://drive.google.com/file/d/${match[1]}/preview`;
+  }
+  return url;
+}
+
+function resolveDownloadPdfUrl(url: string): string {
+  const match = url.match(/drive\.google\.com\/file\/d\/([a-zA-Z0-9_-]+)/);
+  if (match?.[1]) {
+    return `https://drive.google.com/uc?export=download&id=${match[1]}`;
+  }
+  return url;
+}
+
 export function MagazinePdfViewer({ pdfUrl, title }: MagazinePdfViewerProps) {
   const [zoom, setZoom] = useState(100);
   const [expanded, setExpanded] = useState(false);
   const [loaded, setLoaded] = useState(false);
   const [failed, setFailed] = useState(false);
+  const embedUrl = resolveEmbedPdfUrl(pdfUrl);
+  const downloadUrl = resolveDownloadPdfUrl(pdfUrl);
+  const isGoogleDrive = /drive\.google\.com\/file\/d\//.test(pdfUrl);
 
   return (
     <div
@@ -65,7 +84,7 @@ export function MagazinePdfViewer({ pdfUrl, title }: MagazinePdfViewerProps) {
           </a>
 
           <a
-            href={pdfUrl}
+            href={downloadUrl}
             download
             className="inline-flex items-center gap-1 rounded-[7px] border border-[var(--hr-border)] bg-card px-2.5 py-1 text-xs font-medium hover:bg-[var(--hr-cream)]"
           >
@@ -97,7 +116,7 @@ export function MagazinePdfViewer({ pdfUrl, title }: MagazinePdfViewerProps) {
         ) : (
           <iframe
             title={`${title} PDF`}
-            src={`${pdfUrl}#zoom=${zoom}`}
+            src={isGoogleDrive ? embedUrl : `${embedUrl}#zoom=${zoom}`}
             onLoad={() => setLoaded(true)}
             onError={() => setFailed(true)}
             className="h-full w-full border-0"
