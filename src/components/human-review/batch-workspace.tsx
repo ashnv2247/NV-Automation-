@@ -8,8 +8,11 @@ import {
   ArrowLeft,
   Check,
   CheckCircle2,
+  ExternalLink,
   Globe,
   Info,
+  LayoutGrid,
+  List,
   RefreshCw,
   RotateCcw,
   Search,
@@ -32,6 +35,34 @@ import type {
   ReviewDecisionType
 } from "@/types/human-review";
 
+function formatItemDate(item: HumanReviewItem): string | null {
+  if (item.content_type === "event" && item.starts_at) {
+    const dt = new Date(item.starts_at);
+    if (!Number.isNaN(dt.getTime())) {
+      return new Intl.DateTimeFormat("en-AU", {
+        day: "numeric",
+        month: "short",
+        year: "numeric",
+        timeZone: "Australia/Sydney"
+      }).format(dt);
+    }
+  }
+  if (item.content_type === "offer" && item.expires_at) {
+    const dt = new Date(item.expires_at);
+    if (!Number.isNaN(dt.getTime())) {
+      return `Exp ${new Intl.DateTimeFormat("en-AU", {
+        day: "numeric",
+        month: "short",
+        timeZone: "Australia/Sydney"
+      }).format(dt)}`;
+    }
+  }
+  if (item.content_type === "magazine" && item.month && item.year) {
+    return `${item.month} ${item.year}`;
+  }
+  return null;
+}
+
 function itemKey(item: Pick<HumanReviewItem, "content_type" | "id">): string {
   return `${item.content_type}:${item.id}`;
 }
@@ -47,6 +78,9 @@ export function BatchWorkspace({ batchId }: { batchId: string }) {
   const [suburbFilter, setSuburbFilter] = useState<string>("");
   const [searchInput, setSearchInput] = useState("");
   const [debouncedSearch, setDebouncedSearch] = useState("");
+  const [viewMode, setViewMode] = useState<"grid" | "list">(
+    searchParams.get("view") === "list" ? "list" : "grid"
+  );
 
   const [selectedKeys, setSelectedKeys] = useState<Set<string>>(new Set());
   const [inspectedKey, setInspectedKey] = useState<string | null>(null);
@@ -71,9 +105,10 @@ export function BatchWorkspace({ batchId }: { batchId: string }) {
     const params = new URLSearchParams();
     if (categoryTab !== "all") params.set("category", categoryTab);
     if (statusFilter !== "all") params.set("filter", statusFilter);
+    if (viewMode === "list") params.set("view", "list");
     const qs = params.toString();
     router.replace(qs ? `/human-review/${batchId}?${qs}` : `/human-review/${batchId}`, { scroll: false });
-  }, [categoryTab, statusFilter, batchId, router]);
+  }, [categoryTab, statusFilter, viewMode, batchId, router]);
 
   const { data, isLoading, error, refetch, isFetching } = useQuery<{
     batch: ReviewBatchSummary;
@@ -232,6 +267,23 @@ export function BatchWorkspace({ batchId }: { batchId: string }) {
     () => allItems.filter((i) => selectedKeys.has(itemKey(i))),
     [allItems, selectedKeys]
   );
+
+  const allVisibleSelected = useMemo(
+    () => filteredItems.length > 0 && filteredItems.every((i) => selectedKeys.has(itemKey(i))),
+    [filteredItems, selectedKeys]
+  );
+
+  const toggleSelectAllVisible = useCallback(() => {
+    setSelectedKeys((prev) => {
+      const next = new Set(prev);
+      if (allVisibleSelected) {
+        for (const item of filteredItems) next.delete(itemKey(item));
+      } else {
+        for (const item of filteredItems) next.add(itemKey(item));
+      }
+      return next;
+    });
+  }, [allVisibleSelected, filteredItems]);
 
   const approvedReadyItems = useMemo(
     () => allItems.filter((i) => i.eligibility.eligible_to_publish),
@@ -506,10 +558,65 @@ export function BatchWorkspace({ batchId }: { batchId: string }) {
                     ))}
                   </select>
                 )}
+
+                {filteredItems.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={toggleSelectAllVisible}
+                    aria-pressed={allVisibleSelected}
+                    className={`inline-flex h-8 items-center gap-1.5 rounded-[8px] border px-2.5 text-xs font-medium transition-colors ${
+                      allVisibleSelected
+                        ? "border-[var(--hr-forest)] bg-[var(--hr-forest)] text-white"
+                        : "border-[var(--hr-border)] bg-card text-[var(--hr-ink)] hover:bg-[var(--hr-warm)]"
+                    }`}
+                  >
+                    <span
+                      className={`inline-flex h-3.5 w-3.5 items-center justify-center rounded-[3px] border ${
+                        allVisibleSelected
+                          ? "border-white bg-white text-[var(--hr-forest)]"
+                          : "border-[var(--hr-muted)]/60"
+                      }`}
+                    >
+                      {allVisibleSelected && <Check className="h-2.5 w-2.5 stroke-[3]" />}
+                    </span>
+                    <span>{allVisibleSelected ? `All selected (${filteredItems.length})` : `Select all (${filteredItems.length})`}</span>
+                  </button>
+                )}
+
+                <div className="inline-flex h-8 items-center rounded-[8px] border border-[var(--hr-border)] bg-card p-0.5" role="group" aria-label="View mode">
+                  <button
+                    type="button"
+                    onClick={() => setViewMode("grid")}
+                    title="Grid view"
+                    aria-label="Grid view"
+                    aria-pressed={viewMode === "grid"}
+                    className={`inline-flex h-6.5 w-7 items-center justify-center rounded-[6px] transition-colors ${
+                      viewMode === "grid"
+                        ? "bg-[var(--hr-forest)] text-white"
+                        : "text-[var(--hr-muted)] hover:text-[var(--hr-ink)]"
+                    }`}
+                  >
+                    <LayoutGrid className="h-3.5 w-3.5" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setViewMode("list")}
+                    title="List view"
+                    aria-label="List view"
+                    aria-pressed={viewMode === "list"}
+                    className={`inline-flex h-6.5 w-7 items-center justify-center rounded-[6px] transition-colors ${
+                      viewMode === "list"
+                        ? "bg-[var(--hr-forest)] text-white"
+                        : "text-[var(--hr-muted)] hover:text-[var(--hr-ink)]"
+                    }`}
+                  >
+                    <List className="h-3.5 w-3.5" />
+                  </button>
+                </div>
               </div>
             </div>
 
-            {/* Content Cards Grid */}
+            {/* Content Cards Grid or List */}
             {filteredItems.length === 0 ? (
               <div className="rounded-[12px] border border-[var(--hr-border)] bg-card p-10 text-center">
                 <p className="text-sm font-medium">No content matches your filters.</p>
@@ -525,6 +632,179 @@ export function BatchWorkspace({ batchId }: { batchId: string }) {
                 >
                   Clear filters
                 </button>
+              </div>
+            ) : viewMode === "list" ? (
+              <div className="overflow-hidden rounded-[12px] border border-[var(--hr-border)] bg-card mb-20">
+                <div className="overflow-x-auto">
+                  <table className="w-full border-collapse text-left text-sm">
+                    <thead>
+                      <tr className="border-b border-[var(--hr-border)] bg-[var(--hr-warm)]/60 text-[11px] font-semibold uppercase tracking-wide text-[var(--hr-muted)]">
+                        <th className="w-10 px-3 py-2.5">
+                          <button
+                            type="button"
+                            onClick={toggleSelectAllVisible}
+                            aria-label={allVisibleSelected ? "Deselect all visible" : "Select all visible"}
+                            className={`flex h-4 w-4 items-center justify-center rounded-[4px] border transition-colors ${
+                              allVisibleSelected
+                                ? "border-[var(--hr-forest)] bg-[var(--hr-forest)] text-white"
+                                : "border-[var(--hr-muted)]/50 bg-white"
+                            }`}
+                          >
+                            {allVisibleSelected && <Check className="h-3 w-3 stroke-[3]" />}
+                          </button>
+                        </th>
+                        <th className="px-3 py-2.5">Content</th>
+                        <th className="px-3 py-2.5">Type</th>
+                        <th className="px-3 py-2.5">Location / Date</th>
+                        <th className="px-3 py-2.5">QA</th>
+                        <th className="px-3 py-2.5">Review</th>
+                        <th className="px-3 py-2.5 text-right">Actions</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-[var(--hr-border)]">
+                      {filteredItems.map((item) => {
+                        const key = itemKey(item);
+                        const isSelected = selectedKeys.has(key);
+                        const isInspected = inspectedKey === key;
+                        const img = item.stored_image_url || item.image_url;
+                        const decision = item.decision?.decision;
+                        const statusLabel = item.is_published
+                          ? "Published"
+                          : item.last_publish_error
+                            ? "Failed"
+                            : decision === "approved"
+                              ? "Approved"
+                              : decision === "rejected" || item.status === "rejected"
+                                ? "Rejected"
+                                : decision === "revision_requested"
+                                  ? "Needs revision"
+                                  : decision === "deferred"
+                                    ? "Deferred"
+                                    : "Awaiting";
+                        const statusTone = item.is_published
+                          ? "bg-[#E6F4EC] text-[#1D6B42]"
+                          : item.last_publish_error || decision === "rejected" || item.status === "rejected"
+                            ? "bg-[#FEECEB] text-[#B42318]"
+                            : decision === "approved"
+                              ? "bg-[#E6F4EC] text-[#1D6B42]"
+                              : decision === "revision_requested"
+                                ? "bg-[#FEF3C7] text-[#925E12]"
+                                : "bg-[var(--hr-warm)] text-[var(--hr-muted)]";
+
+                        return (
+                          <tr
+                            key={key}
+                            onClick={() => {
+                              setPanelDefaultTab("overview");
+                              setInspectedKey(key);
+                            }}
+                            className={`cursor-pointer transition-colors hover:bg-[var(--hr-cream)]/70 ${
+                              isInspected
+                                ? "bg-[var(--hr-warm)]/80"
+                                : isSelected
+                                  ? "bg-[#E6F4EC]/30"
+                                  : ""
+                            }`}
+                          >
+                            <td
+                              className="px-3 py-3"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setSelectedKeys((prev) => {
+                                  const next = new Set(prev);
+                                  if (next.has(key)) next.delete(key);
+                                  else next.add(key);
+                                  return next;
+                                });
+                              }}
+                            >
+                              <button
+                                type="button"
+                                aria-label={`Select ${item.title}`}
+                                aria-pressed={isSelected}
+                                className={`flex h-4 w-4 items-center justify-center rounded-[4px] border transition-colors ${
+                                  isSelected
+                                    ? "border-[var(--hr-forest)] bg-[var(--hr-forest)] text-white"
+                                    : "border-[var(--hr-muted)]/50 bg-white"
+                                }`}
+                              >
+                                {isSelected && <Check className="h-3 w-3 stroke-[3]" />}
+                              </button>
+                            </td>
+                            <td className="px-3 py-3">
+                              <div className="flex items-center gap-3">
+                                <div className="h-10 w-14 shrink-0 overflow-hidden rounded-[6px] border border-[var(--hr-border)] bg-[var(--hr-warm)]">
+                                  {img ? (
+                                    <img src={img} alt="" className="h-full w-full object-cover" />
+                                  ) : (
+                                    <div className="flex h-full w-full items-center justify-center text-[10px] text-[var(--hr-muted)]">
+                                      No img
+                                    </div>
+                                  )}
+                                </div>
+                                <div className="min-w-0 max-w-[320px]">
+                                  <p className="truncate font-medium text-[var(--hr-ink)]">{item.title}</p>
+                                  <p className="truncate text-xs text-[var(--hr-muted)]">
+                                    {item.category || item.business_name || "Neighbourhood Voice"}
+                                  </p>
+                                </div>
+                              </div>
+                            </td>
+                            <td className="px-3 py-3">
+                              <span className="inline-flex rounded-[6px] border border-[var(--hr-border)] bg-[var(--hr-cream)] px-2 py-0.5 text-[11px] font-medium capitalize text-[var(--hr-ink)]">
+                                {item.content_type}
+                              </span>
+                            </td>
+                            <td className="px-3 py-3 text-xs text-[var(--hr-muted)]">
+                              <div>{item.suburb || "—"}</div>
+                              {formatItemDate(item) && <div className="text-[11px]">{formatItemDate(item)}</div>}
+                            </td>
+                            <td className="px-3 py-3 text-xs">
+                              {item.eligibility.qa_passed ? (
+                                <span className="inline-flex items-center gap-1 font-medium text-[#247547]">
+                                  <CheckCircle2 className="h-3.5 w-3.5" />
+                                  Passed
+                                </span>
+                              ) : (
+                                <span className="text-[var(--hr-muted)]">{item.preparation_status}</span>
+                              )}
+                            </td>
+                            <td className="px-3 py-3">
+                              <span className={`inline-flex rounded-full px-2.5 py-0.5 text-[11px] font-medium ${statusTone}`}>
+                                {statusLabel}
+                              </span>
+                            </td>
+                            <td className="px-3 py-3 text-right" onClick={(e) => e.stopPropagation()}>
+                              <div className="inline-flex items-center gap-1.5">
+                                {item.published_url && (
+                                  <a
+                                    href={item.published_url}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    className="inline-flex items-center gap-1 rounded-[6px] border border-[var(--hr-border)] px-2 py-1 text-[11px] font-medium text-[var(--hr-forest)] hover:bg-[var(--hr-warm)]"
+                                  >
+                                    Live
+                                    <ExternalLink className="h-3 w-3" />
+                                  </a>
+                                )}
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setPanelDefaultTab("overview");
+                                    setInspectedKey(key);
+                                  }}
+                                  className="rounded-[6px] border border-[var(--hr-border)] bg-card px-2.5 py-1 text-[11px] font-medium hover:bg-[var(--hr-warm)]"
+                                >
+                                  Inspect
+                                </button>
+                              </div>
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
               </div>
             ) : (
               <div className="grid grid-cols-1 gap-5 pb-20 sm:grid-cols-2 lg:grid-cols-[repeat(auto-fill,minmax(270px,1fr))]">
