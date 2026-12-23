@@ -13,8 +13,6 @@ import {
   ClipboardCheck,
   ContactRound,
   FileCode2,
-  FileEdit,
-  Globe2,
   LayoutDashboard,
   LogOut,
   Mail,
@@ -23,7 +21,6 @@ import {
   Moon,
   PanelLeftClose,
   PanelLeftOpen,
-  Send,
   Sun,
   Tag,
   UserRoundSearch,
@@ -36,23 +33,19 @@ import { getSupabaseBrowserClient } from "@/lib/database/supabase-browser";
 
 const mainLinks = [
   { href: "/dashboard", label: "Overview", icon: LayoutDashboard },
+  { href: "/human-review", label: "Human Review", icon: ClipboardCheck },
   { href: "/events", label: "Events", icon: CalendarDays },
   { href: "/businesses", label: "Businesses", icon: Building2 },
+  { href: "/magazines", label: "Magazines", icon: BookOpen },
   { href: "/offers", label: "Offers", icon: Tag },
   { href: "/leads", label: "Leads", icon: UserRoundSearch },
   { href: "/contacts", label: "Contacts", icon: ContactRound },
   { href: "/outreach/segments", label: "Segments", icon: Users },
   { href: "/outreach/templates", label: "Templates", icon: Mail },
-  { href: "/outreach/campaigns", label: "Campaigns", icon: Megaphone },
-  { href: "/publishing", label: "Publishing", icon: Send },
-  { href: "/activity", label: "Activity", icon: Activity }
+  { href: "/outreach/campaigns", label: "Campaigns", icon: Megaphone }
 ] as const;
 
-const workflowLinks = [
-  { href: "/operations/screening", label: "Screening", icon: ClipboardCheck },
-  { href: "/operations/preparation", label: "Preparation", icon: FileEdit },
-  { href: "/operations/publishing", label: "Website workflow", icon: Globe2 }
-] as const;
+const workflowLinks: Array<{ href: string; label: string; icon: typeof LayoutDashboard }> = [];
 
 const utilityLinks = [
   { href: "/agent-guide", label: "Agent guide", icon: BookOpen },
@@ -63,11 +56,10 @@ const utilityLinks = [
 
 const topLinks = [
   { href: "/dashboard", label: "Overview", match: (path: string) => path === "/dashboard" },
-  { href: "/events", label: "Content", match: (path: string) => ["/events", "/businesses", "/offers"].some((p) => path.startsWith(p)) },
+  { href: "/human-review", label: "Human Review", match: (path: string) => path.startsWith("/human-review") },
+  { href: "/events", label: "Content", match: (path: string) => ["/events", "/businesses", "/magazines", "/offers"].some((p) => path.startsWith(p)) },
   { href: "/leads", label: "Outreach", match: (path: string) => ["/leads", "/contacts", "/outreach"].some((p) => path.startsWith(p)) },
-  { href: "/operations/screening", label: "Workflow", match: (path: string) => path.startsWith("/operations") },
-  { href: "/publishing", label: "Publishing", match: (path: string) => path.startsWith("/publishing") },
-  { href: "/activity", label: "Activity", match: (path: string) => path.startsWith("/activity") }
+  { href: "/agents", label: "Agents", match: (path: string) => ["/agents", "/agent-guide", "/settings"].some((p) => path.startsWith(p)) }
 ];
 
 type SessionPayload = { active_operator: { name: string; email: string; role: string } };
@@ -109,6 +101,17 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       return body.data;
     }
   });
+
+  const { data: reviewSummary } = useQuery<{ metrics?: { batches_awaiting_review?: number } }>({
+    queryKey: ["human-review-batches"],
+    queryFn: async () => {
+      const res = await fetch("/api/ops/human-review/batches", { cache: "no-store" });
+      const json = await res.json();
+      return json.success ? json.data : {};
+    },
+    staleTime: 30_000
+  });
+  const pendingReviewCount = reviewSummary?.metrics?.batches_awaiting_review ?? 0;
 
   const operator = session?.active_operator;
   const initials =
@@ -161,6 +164,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       );
     }
 
+    const badgeCount = href === "/human-review" && pendingReviewCount > 0 ? pendingReviewCount : 0;
+
     return (
       <Link
         href={href}
@@ -173,7 +178,16 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         }`}
       >
         <Icon className="h-[18px] w-[18px] shrink-0" aria-hidden="true" />
-        <span className="truncate">{label}</span>
+        <span className="flex-1 truncate">{label}</span>
+        {badgeCount > 0 && (
+          <span
+            className={`rounded-full px-2 py-0.5 text-[11px] font-semibold tabular-nums ${
+              active ? "bg-white/20 text-white" : "bg-[var(--hr-forest)] text-white"
+            }`}
+          >
+            {badgeCount}
+          </span>
+        )}
       </Link>
     );
   }
@@ -299,20 +313,12 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               sidebarExpanded ? "gap-0.5" : "items-center gap-1.5"
             }`}
           >
-            {mainLinks.slice(0, 4).map((link) => (
+            {mainLinks.slice(0, 6).map((link) => (
               <SidebarLink key={link.href} {...link} />
             ))}
 
             <GroupLabel>Outreach</GroupLabel>
-            {mainLinks.slice(4, 9).map((link) => (
-              <SidebarLink key={link.href} {...link} />
-            ))}
-
-            <GroupLabel>Workflow</GroupLabel>
-            {workflowLinks.map((link) => (
-              <SidebarLink key={link.href} {...link} />
-            ))}
-            {mainLinks.slice(9).map((link) => (
+            {mainLinks.slice(6).map((link) => (
               <SidebarLink key={link.href} {...link} />
             ))}
 

@@ -5,12 +5,9 @@ import { AppError, ConflictError, NotFoundError, ValidationError } from "@/lib/e
 import { slugify, validateExternalHttpUrl } from "@/lib/security/url";
 import { writeAuditLog } from "@/modules/audit/audit.service";
 import { uploadPermanentImage } from "@/modules/media/cloudinary.service";
-import { extractQaDecision, invalidateQaInDraft } from "./qa.service";
 import {
   CanonicalContentType,
   isValidTransition,
-  STAGE_STATUSES,
-  WorkflowStage,
   WorkflowStatus
 } from "./workflow";
 
@@ -183,7 +180,6 @@ async function attachSignedUrls<
 }
 
 export interface ListCanonicalFilter {
-  stage?: WorkflowStage;
   status?: WorkflowStatus;
   is_published?: boolean;
   category?: string;
@@ -202,12 +198,6 @@ export async function listCanonicalRecords(type: CanonicalContentType, filter: L
 
   if (filter.status) {
     query = query.eq("status", filter.status);
-  } else if (filter.stage && filter.stage !== "all") {
-    if (filter.stage === "publishing") {
-      query = query.or("status.eq.ready_to_publish,is_published.eq.true");
-    } else {
-      query = query.in("status", STAGE_STATUSES[filter.stage]);
-    }
   }
 
   if (filter.is_published !== undefined) {
@@ -299,7 +289,7 @@ export async function createCanonicalRecord(
       tags: Array.isArray(input.tags) ? input.tags.map(String) : [],
       source_url: input.source_url ? String(input.source_url) : null,
       image_url: input.image_url ? String(input.image_url) : null,
-      status: "pending_screening",
+      status: "pending",
       created_by: actorLabel,
       updated_by: actorLabel
     };
@@ -330,7 +320,7 @@ export async function createCanonicalRecord(
       tags: Array.isArray(input.tags) ? input.tags.map(String) : [],
       source_url: input.source_url ? String(input.source_url) : null,
       image_url: input.image_url ? String(input.image_url) : null,
-      status: "pending_screening",
+      status: "pending",
       created_by: actorLabel,
       updated_by: actorLabel
     };
@@ -438,18 +428,10 @@ export async function updateCanonicalRecord(
       );
     }
     updateData.status = target;
-    if (target === "accepted" || target === "ready_to_publish") {
+    if (target === "approved") {
       updateData.approved_at = new Date().toISOString();
       updateData.approved_by = actorLabel;
     }
-  }
-
-  const prevQa = extractQaDecision(existing.preparation_draft, existing.preparation_version ?? 0);
-  if (materialChanged && prevQa.status === "approved") {
-    updateData.preparation_draft = invalidateQaInDraft(
-      existing.preparation_draft,
-      "Material content modified after QA approval"
-    );
   }
 
   const { data, error } = await sb
@@ -473,31 +455,11 @@ export async function updateCanonicalRecord(
     metadata: {
       entity_type: type,
       record_id: id,
-      fields: Object.keys(updateData).filter((k) => k !== "updated_by" && k !== "preparation_draft"),
+      fields: Object.keys(updateData).filter((k) => k !== "updated_by"),
       review_notes: (updateData.review_notes as string | undefined) ?? null,
       outcome: "success"
     }
   });
-
-  if (materialChanged && prevQa.status === "approved") {
-    await writeAuditLog({
-      actorType,
-      actorId: null,
-      actorLabel,
-      action: "qa.invalidated",
-      resourceType: type,
-      resourceId: id,
-      beforeData: { qa_status: "approved" },
-      afterData: { qa_status: "pending_qa" },
-      metadata: {
-        entity_type: type,
-        record_id: id,
-        preparation_version: existing.preparation_version ?? 0,
-        outcome: "success",
-        failure_reason: "Material content modified after QA approval"
-      }
-    });
-  }
 
   const [enriched] = await attachSignedUrls([data as CanonicalRow]);
   return enriched!;
@@ -554,7 +516,7 @@ export async function bulkTransitionRecords(
     if (reviewNotes !== undefined && reviewNotes.trim()) {
       patch.review_notes = reviewNotes.trim();
     }
-    if (targetStatus === "accepted" || targetStatus === "ready_to_publish") {
+    if (targetStatus === "approved") {
       patch.approved_at = new Date().toISOString();
       patch.approved_by = actorLabel;
     }
@@ -626,30 +588,6 @@ export async function uploadCanonicalImage(
   });
 
   const sb = getSupabaseAdmin();
-  await sb
-    .from("canonical_assets")
-    .update({ lifecycle_status: "replaced", replaced_at: new Date().toISOString() })
-    .eq("content_type", type)
-    .eq("record_id", id)
-    .eq("lifecycle_status", "active");
-
-  await sb.from("canonical_assets").insert({
-    content_type: type,
-    record_id: id,
-    storage_provider: stored.storage_provider,
-    public_id: stored.public_id,
-    pathname: stored.pathname,
-    permanent_url: stored.permanent_url,
-    source_url: sourceUrl ?? null,
-    mime_type: stored.mime_type,
-    file_size: stored.file_size,
-    width: stored.width,
-    height: stored.height,
-    purpose: "cover",
-    uploaded_by: actorLabel,
-    lifecycle_status: "active"
-  });
-
   const { data: updated, error: dbErr } = await sb
     .from(tableName(type))
     .update({
@@ -671,13 +609,6 @@ export async function uploadCanonicalImage(
 export async function removeCanonicalImage(type: CanonicalContentType, id: string, actorLabel: string) {
   await getCanonicalRecord(type, id);
   const sb = getSupabaseAdmin();
-
-  await sb
-    .from("canonical_assets")
-    .update({ lifecycle_status: "orphaned", replaced_at: new Date().toISOString() })
-    .eq("content_type", type)
-    .eq("record_id", id)
-    .eq("lifecycle_status", "active");
 
   const { data, error } = await sb
     .from(tableName(type))
@@ -708,9 +639,9 @@ export async function publishCanonicalRecordToNV(
   actorLabel: string
 ): Promise<CanonicalRow> {
   const record = await getCanonicalRecord(type, id);
-  if (record.status !== "ready_to_publish") {
+  if (record.status !== "approved") {
     throw new ConflictError(
-      `Record must be in "ready_to_publish" status before publishing (currently "${record.status}").`,
+      `Record must be in "approved" status before publishing (currently "${record.status}").`,
       "NOT_READY_TO_PUBLISH"
     );
   }
@@ -772,9 +703,7 @@ export async function publishCanonicalRecordToNV(
       const { data: updated } = await sb
         .from("events")
         .update({
-          status: "ready_to_publish",
-          preparation_status: "ready",
-          website_status: "published",
+          status: "approved",
           is_published: true,
           published_url: publishedUrl,
           published_at: saved.published_at ?? nowIso,
@@ -793,7 +722,7 @@ export async function publishCanonicalRecordToNV(
         resourceType: "event",
         resourceId: id,
         beforeData: { status: record.status, is_published: record.is_published },
-        afterData: { status: "ready_to_publish", is_published: true, published_url: publishedUrl },
+        afterData: { status: "approved", is_published: true, published_url: publishedUrl },
         metadata: { entity_type: "event", record_id: id, outcome: "success" }
       });
       return (await attachSignedUrls([updated as CanonicalRow]))[0]!;
@@ -934,9 +863,7 @@ export async function publishCanonicalRecordToNV(
       const { data: updated } = await sb
         .from("offers")
         .update({
-          status: "ready_to_publish",
-          preparation_status: "ready",
-          website_status: "published",
+          status: "approved",
           is_published: true,
           published_url: publishedUrl,
           published_at: saved.published_at ?? nowIso,
@@ -955,7 +882,7 @@ export async function publishCanonicalRecordToNV(
         resourceType: "offer",
         resourceId: id,
         beforeData: { status: record.status, is_published: record.is_published },
-        afterData: { status: "ready_to_publish", is_published: true, published_url: publishedUrl },
+        afterData: { status: "approved", is_published: true, published_url: publishedUrl },
         metadata: { entity_type: "offer", record_id: id, outcome: "success" }
       });
       return (await attachSignedUrls([updated as CanonicalRow]))[0]!;
@@ -1008,9 +935,7 @@ export async function publishCanonicalRecordToNV(
     const { data: updated } = await sb
       .from("businesses")
       .update({
-        status: "ready_to_publish",
-        preparation_status: "ready",
-        website_status: "published",
+        status: "approved",
         is_published: true,
         published_url: publishedUrl,
         published_at: nowIso,
@@ -1029,7 +954,7 @@ export async function publishCanonicalRecordToNV(
       resourceType: "business",
       resourceId: id,
       beforeData: { status: record.status, is_published: record.is_published },
-      afterData: { status: "ready_to_publish", is_published: true, published_url: publishedUrl },
+      afterData: { status: "approved", is_published: true, published_url: publishedUrl },
       metadata: { entity_type: "business", record_id: id, outcome: "success" }
     });
     return (await attachSignedUrls([updated as CanonicalRow]))[0]!;
@@ -1052,6 +977,28 @@ export async function publishCanonicalRecordToNV(
     });
     throw new AppError("NV_PUBLISH_ERROR", msg, 502);
   }
+}
+
+export async function approveAndPublishCanonicalRecord(
+  type: CanonicalContentType,
+  id: string,
+  actorLabel: string,
+  reviewNotes?: string
+): Promise<CanonicalRow> {
+  const sb = getSupabaseAdmin();
+  const nowIso = new Date().toISOString();
+  const { error } = await sb
+    .from(tableName(type))
+    .update({
+      status: "approved",
+      approved_at: nowIso,
+      approved_by: actorLabel,
+      ...(reviewNotes !== undefined ? { review_notes: reviewNotes || null } : {}),
+      updated_by: actorLabel
+    })
+    .eq("id", id);
+  if (error) throw new AppError("DB_UPDATE_ERROR", error.message, 500);
+  return publishCanonicalRecordToNV(type, id, actorLabel);
 }
 
 export async function bulkPublishCanonicalRecordsToNV(
@@ -1120,9 +1067,7 @@ export async function recordExternalPublicationOutcome(
     if (!outcome.published_url) {
       throw new ValidationError("published_url is required when reporting successful publication.");
     }
-    patch.status = "ready_to_publish";
-    patch.preparation_status = "ready";
-    patch.website_status = "published";
+    patch.status = "approved";
     patch.is_published = true;
     patch.published_url = validateExternalHttpUrl(outcome.published_url, "published_url");
     patch.published_at = outcome.published_at ?? new Date().toISOString();

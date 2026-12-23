@@ -2,6 +2,7 @@ import { z } from "zod";
 import { apiError, apiSuccess, createRequestId, parseJsonBody } from "@/lib/api/response";
 import { getActiveHumanOperator } from "@/modules/auth/auth.service";
 import {
+  approveAndPublishCanonicalRecord,
   bulkPublishCanonicalRecordsToNV,
   bulkTransitionRecords,
   createCanonicalRecord,
@@ -10,7 +11,7 @@ import {
   removeCanonicalImage,
   updateCanonicalRecord
 } from "@/modules/canonical/canonical.service";
-import { CanonicalContentType, WorkflowStage, WorkflowStatus } from "@/modules/canonical/workflow";
+import { CanonicalContentType, WorkflowStatus } from "@/modules/canonical/workflow";
 import { requirePermission } from "@/modules/permissions/permissions.service";
 
 export async function GET(request: Request) {
@@ -19,7 +20,6 @@ export async function GET(request: Request) {
     await getActiveHumanOperator(request);
     const url = new URL(request.url);
     const type = (url.searchParams.get("type") ?? "event") as CanonicalContentType;
-    const stage = (url.searchParams.get("stage") ?? "all") as WorkflowStage;
     const status = (url.searchParams.get("status") || undefined) as WorkflowStatus | undefined;
     const pubParam = url.searchParams.get("is_published");
     const is_published = pubParam === "true" ? true : pubParam === "false" ? false : undefined;
@@ -29,7 +29,6 @@ export async function GET(request: Request) {
     const pageSize = Number(url.searchParams.get("page_size") || 50);
 
     const data = await listCanonicalRecords(type, {
-      stage,
       status,
       is_published,
       category,
@@ -75,7 +74,13 @@ const patchSchema = z.discriminatedUnion("action", [
     action: z.literal("bulk_transition"),
     type: z.enum(["event", "business", "offer"]),
     ids: z.array(z.string().uuid()).min(1),
-    target_status: z.enum(["pending_screening", "rejected", "accepted", "preparing", "ready_to_publish"]),
+    target_status: z.enum(["pending", "preparing", "approved", "rejected"]),
+    review_notes: z.string().optional()
+  }),
+  z.object({
+    action: z.literal("approve_publish"),
+    type: z.enum(["event", "business", "offer"]),
+    id: z.string().uuid(),
     review_notes: z.string().optional()
   }),
   z.object({
@@ -122,7 +127,24 @@ export async function PATCH(request: Request) {
         body.review_notes,
         actor.name
       );
+      if (body.target_status === "approved" && result.updated_ids.length > 0) {
+        const pub = await bulkPublishCanonicalRecordsToNV(
+          body.type,
+          result.updated_ids,
+          actor.name
+        );
+        return apiSuccess({ ...result, published_count: pub.published_count, publish_failed: pub.failed }, 200, requestId);
+      }
       return apiSuccess(result, 200, requestId);
+    }
+
+    if (body.action === "approve_publish") {
+      requirePermission(
+        actor,
+        body.type === "event" ? "events.review" : body.type === "business" ? "businesses.review" : "offers.review"
+      );
+      const published = await approveAndPublishCanonicalRecord(body.type, body.id, actor.name, body.review_notes);
+      return apiSuccess(published, 200, requestId);
     }
 
     if (body.action === "remove_image") {

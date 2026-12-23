@@ -13,7 +13,6 @@ import {
   CanonicalContentType,
   isValidTransition,
   WORKFLOW_STATUS_LABELS,
-  WorkflowStage,
   WorkflowStatus
 } from "@/modules/canonical/workflow";
 import { ImageUploader } from "./image-uploader";
@@ -97,25 +96,21 @@ const CATEGORY_LABEL_MAP = Object.fromEntries(
 );
 
 const STATUS_STYLES: Record<WorkflowStatus, { pill: string; dot: string }> = {
-  pending_screening: {
+  pending: {
     pill: "bg-sky-50 text-sky-800 border-sky-200/80 dark:bg-sky-950/70 dark:text-sky-300 dark:border-sky-800/60",
     dot: "bg-sky-500"
-  },
-  rejected: {
-    pill: "bg-rose-50 text-rose-800 border-rose-200/80 dark:bg-rose-950/70 dark:text-rose-300 dark:border-rose-800/60",
-    dot: "bg-rose-500"
-  },
-  accepted: {
-    pill: "bg-emerald-50 text-emerald-800 border-emerald-200/80 dark:bg-emerald-950/70 dark:text-emerald-300 dark:border-emerald-800/60",
-    dot: "bg-emerald-500"
   },
   preparing: {
     pill: "bg-amber-50 text-amber-800 border-amber-200/80 dark:bg-amber-950/70 dark:text-amber-300 dark:border-amber-800/60",
     dot: "bg-amber-500"
   },
-  ready_to_publish: {
-    pill: "bg-indigo-50 text-indigo-800 border-indigo-200/80 dark:bg-indigo-950/70 dark:text-indigo-300 dark:border-indigo-800/60",
-    dot: "bg-indigo-500"
+  approved: {
+    pill: "bg-emerald-50 text-emerald-800 border-emerald-200/80 dark:bg-emerald-950/70 dark:text-emerald-300 dark:border-emerald-800/60",
+    dot: "bg-emerald-500"
+  },
+  rejected: {
+    pill: "bg-rose-50 text-rose-800 border-rose-200/80 dark:bg-rose-950/70 dark:text-rose-300 dark:border-rose-800/60",
+    dot: "bg-rose-500"
   }
 };
 
@@ -170,20 +165,17 @@ export function CanonicalGridPage({
   type,
   heading,
   subheading,
-  fixedStage = "all",
   onTypeChange
 }: {
   type: CanonicalContentType;
   heading: string;
   subheading: string;
-  fixedStage?: WorkflowStage;
   onTypeChange?: (nextType: CanonicalContentType) => void;
 }) {
   const gridRef = useRef<AgGridReact<GenericRecord>>(null);
   const queryClient = useQueryClient();
   const dark = useThemeStore((s) => s.dark);
 
-  const stage = fixedStage;
   const [statusFilter, setStatusFilter] = useState<string>("");
   const [publishedFilter, setPublishedFilter] = useState<string>("");
   const [categoryFilter, setCategoryFilter] = useState<string>("");
@@ -239,9 +231,9 @@ export function CanonicalGridPage({
   }, []);
 
   const { data, isLoading, error } = useQuery<{ items: GenericRecord[]; total: number; page: number; pageSize: number }>({
-    queryKey: ["canonical", type, stage, statusFilter, publishedFilter, categoryFilter, search, page, pageSize],
+    queryKey: ["canonical", type, statusFilter, publishedFilter, categoryFilter, search, page, pageSize],
     queryFn: async () => {
-      const params = new URLSearchParams({ type, stage, page: String(page), page_size: String(pageSize) });
+      const params = new URLSearchParams({ type, page: String(page), page_size: String(pageSize) });
       if (statusFilter) params.set("status", statusFilter);
       if (publishedFilter) params.set("is_published", publishedFilter);
       if (categoryFilter) params.set("category", categoryFilter);
@@ -256,11 +248,7 @@ export function CanonicalGridPage({
   async function refreshGrid() {
     await Promise.all([
       queryClient.invalidateQueries({ queryKey: ["canonical"] }),
-      queryClient.invalidateQueries({ queryKey: ["stage2-list"] }),
-      queryClient.invalidateQueries({ queryKey: ["stage2-batches"] }),
-      queryClient.invalidateQueries({ queryKey: ["ops-review-queue"] }),
-      queryClient.invalidateQueries({ queryKey: ["ops-dashboard"] }),
-      queryClient.invalidateQueries({ queryKey: ["ops-audit"] })
+      queryClient.invalidateQueries({ queryKey: ["ops-dashboard"] })
     ]);
   }
 
@@ -443,7 +431,7 @@ export function CanonicalGridPage({
   async function handleBulkPublish() {
     const selectedRows = (data?.items ?? []).filter((r) => selectedIds.includes(r.id));
     const eligibleIds = selectedRows
-      .filter((r) => r.status === "ready_to_publish" && !r.is_published)
+      .filter((r) => r.status === "approved" && !r.is_published)
       .map((r) => r.id);
     if (eligibleIds.length === 0) return;
 
@@ -729,7 +717,7 @@ export function CanonicalGridPage({
 
     const actionsCol: ColDef<GenericRecord> = {
       headerName: "Action",
-      width: 130,
+      width: 205,
       pinned: "right",
       sortable: false,
       filter: false,
@@ -737,8 +725,38 @@ export function CanonicalGridPage({
       cellRenderer: (p: ICellRendererParams<GenericRecord>) => {
         const rec = p.data;
         if (!rec) return null;
+        const canApproveOrRetry =
+          rec.status === "pending" ||
+          rec.status === "preparing" ||
+          (rec.status === "approved" && !rec.is_published);
         return (
           <div className="flex items-center gap-1.5">
+            {canApproveOrRetry && (
+              <button
+                type="button"
+                onClick={async () => {
+                  setFeedbackBanner(null);
+                  const res = await fetch("/api/ops/canonical", {
+                    method: "PATCH",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ action: "approve_publish", type, id: rec.id })
+                  });
+                  const json = await res.json();
+                  if (!json.success) {
+                    setFeedbackBanner(`Publish failed: ${json.error?.message}`);
+                    await refreshGrid();
+                    return;
+                  }
+                  if (activeRecord?.id === rec.id) setActiveRecord(json.data);
+                  setFeedbackBanner(`Approved & posted to Neighbourhood Voice: ${json.data.published_url}`);
+                  await refreshGrid();
+                }}
+                className="inline-flex items-center gap-1 rounded-xl bg-emerald-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-emerald-700"
+              >
+                <Globe className="h-3.5 w-3.5" />
+                <span>{rec.status === "approved" ? "Retry Post" : "Approve & Post"}</span>
+              </button>
+            )}
             <button
               type="button"
               onClick={() => {
@@ -750,16 +768,6 @@ export function CanonicalGridPage({
               <span>Edit</span>
               <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
             </button>
-            {rec.status === "ready_to_publish" && !rec.is_published && (
-              <button
-                type="button"
-                onClick={() => handlePublishToNV(rec.id)}
-                className="inline-flex items-center gap-1 rounded-xl bg-primary px-2.5 py-1.5 text-xs font-semibold text-primary-foreground hover:opacity-90"
-                title="Publish to Neighbourhood Voice"
-              >
-                <Globe className="h-3.5 w-3.5" />
-              </button>
-            )}
           </div>
         );
       }
@@ -825,11 +833,16 @@ export function CanonicalGridPage({
         const selectedRows = (data?.items ?? []).filter((r) => selectedIds.includes(r.id));
         const canMoveTo = (target: WorkflowStatus) =>
           selectedRows.some((r) => isValidTransition(r.status, target));
-        const canBulkPublish = selectedRows.some((r) => r.status === "ready_to_publish" && !r.is_published);
+        const canBulkPublish = selectedRows.some((r) => r.status === "approved" && !r.is_published);
         return (
           <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-primary/30 bg-primary/5 px-4 py-2.5 text-xs shadow-sm">
             <span className="font-semibold tabular-nums">{selectedIds.length} records selected</span>
             <div className="flex flex-wrap items-center gap-2">
+              {canMoveTo("approved") && (
+                <button type="button" onClick={() => handleBulkAction("approved")} className="rounded-lg bg-emerald-600 px-3 py-1.5 font-medium text-white hover:bg-emerald-700 transition-colors">
+                  Approve &amp; Post to NV
+                </button>
+              )}
               {canBulkPublish && (
                 <button
                   type="button"
@@ -838,17 +851,7 @@ export function CanonicalGridPage({
                   className="inline-flex items-center gap-1.5 rounded-lg bg-primary px-3 py-1.5 font-semibold text-primary-foreground hover:opacity-90 disabled:opacity-50 transition-opacity"
                 >
                   <Globe className="h-3.5 w-3.5" aria-hidden="true" />
-                  <span>{saving ? "Publishing..." : "Bulk Publish to NV"}</span>
-                </button>
-              )}
-              {canMoveTo("accepted") && (
-                <button type="button" onClick={() => handleBulkAction("accepted")} className="rounded-lg bg-emerald-600 px-3 py-1.5 font-medium text-white hover:bg-emerald-700 transition-colors">
-                  Approve (Accept)
-                </button>
-              )}
-              {canMoveTo("rejected") && (
-                <button type="button" onClick={() => handleBulkAction("rejected")} className="rounded-lg bg-rose-600 px-3 py-1.5 font-medium text-white hover:bg-rose-700 transition-colors">
-                  Reject
+                  <span>{saving ? "Publishing..." : "Retry Post to NV"}</span>
                 </button>
               )}
               {canMoveTo("preparing") && (
@@ -856,14 +859,14 @@ export function CanonicalGridPage({
                   Move to Preparing
                 </button>
               )}
-              {canMoveTo("ready_to_publish") && (
-                <button type="button" onClick={() => handleBulkAction("ready_to_publish")} className="rounded-lg bg-indigo-600 px-3 py-1.5 font-medium text-white hover:bg-indigo-700 transition-colors">
-                  Mark Ready to Publish
+              {canMoveTo("rejected") && (
+                <button type="button" onClick={() => handleBulkAction("rejected")} className="rounded-lg bg-rose-600 px-3 py-1.5 font-medium text-white hover:bg-rose-700 transition-colors">
+                  Reject
                 </button>
               )}
-              {canMoveTo("pending_screening") && (
-                <button type="button" onClick={() => handleBulkAction("pending_screening")} className="rounded-lg border bg-card px-3 py-1.5 font-medium hover:bg-muted transition-colors">
-                  Reconsider
+              {canMoveTo("pending") && (
+                <button type="button" onClick={() => handleBulkAction("pending")} className="rounded-lg border bg-card px-3 py-1.5 font-medium hover:bg-muted transition-colors">
+                  Reopen as Pending
                 </button>
               )}
               <button
@@ -1041,7 +1044,7 @@ export function CanonicalGridPage({
                 New {type === "event" ? "Event" : "Business Profile"}
               </h2>
               <p className="mt-1.5 text-sm text-muted-foreground">
-                Add a new record to enter Stage 1 (Pending Screening).
+                Add a new record as Pending.
               </p>
             </div>
 
@@ -1417,14 +1420,14 @@ export function CanonicalGridPage({
               <button type="button" onClick={() => setActiveRecord(null)} className="h-11 rounded-xl border px-6 text-sm font-medium transition-colors hover:bg-muted">
                 Close
               </button>
-              {activeRecord.status === "ready_to_publish" && !activeRecord.is_published && (
+              {activeRecord.status === "approved" && !activeRecord.is_published && (
                 <button
                   type="button"
                   onClick={() => handlePublishToNV(activeRecord.id)}
                   className="inline-flex h-11 items-center gap-2 rounded-xl border bg-card px-5 text-sm font-medium text-emerald-700 transition-colors hover:bg-emerald-50 dark:text-emerald-400 dark:hover:bg-emerald-950/40"
                 >
                   <Globe className="h-4 w-4" aria-hidden="true" />
-                  <span>Publish to NV</span>
+                  <span>Retry Post to NV</span>
                 </button>
               )}
               <button type="submit" disabled={saving} className="h-11 rounded-xl bg-primary px-6 text-sm font-semibold text-primary-foreground shadow-sm transition-opacity hover:opacity-90 disabled:opacity-50">

@@ -24,7 +24,10 @@ export default function LoginPage() {
         await getSupabaseBrowserClient().auth.signOut();
         throw new Error(result.error?.message ?? "Your account needs an active operator profile.");
       }
-      router.replace("/dashboard");
+      const params = new URLSearchParams(window.location.search);
+      const next = params.get("next");
+      const safeNext = next && next.startsWith("/") && !next.startsWith("//") ? next : "/dashboard";
+      router.replace(safeNext);
       router.refresh();
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Sign in failed.");

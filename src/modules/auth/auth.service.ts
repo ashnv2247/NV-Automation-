@@ -93,7 +93,7 @@ export async function authenticateAgentFromRequest(request: Request): Promise<Ex
       }
       const { data: agent } = await sb
         .from("agents")
-        .select("id, agent_code, name, workflow_id, status, workflows(code)")
+        .select("id, agent_code, name, workflow_code, status, permissions")
         .eq("id", cred.agent_id)
         .maybeSingle();
 
@@ -104,13 +104,9 @@ export async function authenticateAgentFromRequest(request: Request): Promise<Ex
         throw new UnauthorizedError("AGENT_DISABLED", `Agent ${agent.agent_code} is currently disabled.`);
       }
 
-      const { data: permRows } = await sb
-        .from("agent_permissions")
-        .select("permissions(name)")
-        .eq("agent_id", agent.id);
-      const permissions = (permRows ?? [])
-        .map((r) => (r.permissions as unknown as { name?: PermissionKey } | null)?.name)
-        .filter((p): p is PermissionKey => Boolean(p));
+      const permissions = Array.isArray(agent.permissions)
+        ? (agent.permissions as PermissionKey[])
+        : [];
 
       checkRateLimit(`agent:${agent.id}`);
       const now = new Date().toISOString();
@@ -119,14 +115,13 @@ export async function authenticateAgentFromRequest(request: Request): Promise<Ex
         sb.from("agents").update({ last_seen_at: now, last_activity_at: now }).eq("id", agent.id)
       ]);
 
-      const wf = agent.workflows as unknown as { code?: "W01" | "W04B" } | null;
       return {
         type: "agent",
         id: agent.id,
         agent_code: agent.agent_code,
         name: agent.name,
-        workflow_id: agent.workflow_id,
-        workflow_code: wf?.code ?? "W01",
+        workflow_id: agent.workflow_code ?? "W01",
+        workflow_code: (agent.workflow_code === "W04B" ? "W04B" : "W01") as "W01" | "W04B",
         credential_id: cred.id,
         permissions
       };
@@ -144,14 +139,13 @@ export async function getActiveHumanOperator(_request?: Request): Promise<Extrac
 
   const { data: profile, error: profileError } = await getSupabaseAdmin()
     .from("profiles")
-    .select("id, full_name, email, status, roles(name)")
+    .select("id, full_name, email, status, role")
     .eq("auth_user_id", user.id)
     .maybeSingle();
   if (profileError || !profile || profile.status !== "active") {
     throw new UnauthorizedError("OPERATOR_PROFILE_REQUIRED", "This account needs an active operator profile.");
   }
-  const joinedRole = profile.roles as unknown as { name: RoleName } | null;
-  const role = joinedRole?.name;
+  const role = profile.role as RoleName | null;
   if (!role || !ROLE_PERMISSION_MAP[role]) throw new UnauthorizedError("INVALID_OPERATOR_ROLE", "Operator role is unavailable.");
   return { type: "human", id: profile.id, email: profile.email, name: profile.full_name, role, permissions: ROLE_PERMISSION_MAP[role] };
 }

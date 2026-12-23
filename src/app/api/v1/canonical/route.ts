@@ -8,7 +8,7 @@ import {
   recordExternalPublicationOutcome,
   updateCanonicalRecord
 } from "@/modules/canonical/canonical.service";
-import { CanonicalContentType, WorkflowStage, WorkflowStatus } from "@/modules/canonical/workflow";
+import { CanonicalContentType, WorkflowStatus } from "@/modules/canonical/workflow";
 import { requirePermission } from "@/modules/permissions/permissions.service";
 
 export async function GET(request: Request) {
@@ -22,7 +22,6 @@ export async function GET(request: Request) {
       type === "event" ? "events.read" : type === "business" ? "businesses.read" : "offers.read"
     );
 
-    const stage = (url.searchParams.get("stage") ?? "all") as WorkflowStage;
     const status = (url.searchParams.get("status") || undefined) as WorkflowStatus | undefined;
     const pubParam = url.searchParams.get("is_published");
     const is_published = pubParam === "true" ? true : pubParam === "false" ? false : undefined;
@@ -32,7 +31,6 @@ export async function GET(request: Request) {
     const pageSize = Number(url.searchParams.get("page_size") || 50);
 
     const data = await listCanonicalRecords(type, {
-      stage,
       status,
       is_published,
       category,
@@ -78,7 +76,7 @@ const patchSchema = z.discriminatedUnion("action", [
     action: z.literal("bulk_transition"),
     type: z.enum(["event", "business", "offer"]),
     ids: z.array(z.string().uuid()).min(1),
-    target_status: z.enum(["pending_screening", "rejected", "accepted", "preparing", "ready_to_publish"]),
+    target_status: z.enum(["pending", "preparing", "approved", "rejected"]),
     review_notes: z.string().optional()
   }),
   z.object({
