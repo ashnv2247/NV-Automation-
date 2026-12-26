@@ -13,8 +13,10 @@ import {
   Layers,
   RefreshCw,
   Search,
+  Share2,
   Sparkles
 } from "lucide-react";
+import { SocialMediaReviewView } from "./social-media-view";
 import type {
   BatchReviewStatus,
   HumanReviewOverviewMetrics,
@@ -69,6 +71,9 @@ export function HumanReviewOverview() {
   const searchParams = useSearchParams();
   const queryClient = useQueryClient();
 
+  const [activeTab, setActiveTab] = useState<"batches" | "social-media">(
+    searchParams.get("tab") === "social-media" ? "social-media" : "batches"
+  );
   const [statusFilter, setStatusFilter] = useState(searchParams.get("status") || "all");
   const [batchType, setBatchType] = useState(searchParams.get("batch_type") || "all");
   const [sort, setSort] = useState<"newest" | "oldest" | "awaiting" | "updated">(
@@ -86,13 +91,14 @@ export function HumanReviewOverview() {
 
   useEffect(() => {
     const params = new URLSearchParams();
+    if (activeTab === "social-media") params.set("tab", "social-media");
     if (statusFilter !== "all") params.set("status", statusFilter);
     if (batchType !== "all") params.set("batch_type", batchType);
     if (sort !== "newest") params.set("sort", sort);
     if (debouncedSearch.trim()) params.set("search", debouncedSearch.trim());
     const qs = params.toString();
     router.replace(qs ? `/human-review?${qs}` : "/human-review", { scroll: false });
-  }, [statusFilter, batchType, sort, debouncedSearch, router]);
+  }, [activeTab, statusFilter, batchType, sort, debouncedSearch, router]);
 
   const { data, isLoading, error, refetch, isFetching } = useQuery<{
     batches: ReviewBatchSummary[];
@@ -268,7 +274,39 @@ export function HumanReviewOverview() {
           </div>
         )}
 
-        {/* Filter & Sort Bar */}
+        {/* Primary Section Tabs */}
+        <div className="flex flex-wrap items-center gap-2 border-b border-[var(--hr-border)] pb-3">
+          <button
+            type="button"
+            onClick={() => setActiveTab("batches")}
+            className={`inline-flex items-center gap-2 rounded-[9px] px-4 py-2 text-xs font-semibold transition-colors ${
+              activeTab === "batches"
+                ? "bg-[var(--hr-forest)] text-white"
+                : "border border-[var(--hr-border)] bg-card text-[var(--hr-muted)] hover:text-[var(--hr-ink)]"
+            }`}
+          >
+            <Layers className="h-3.5 w-3.5" />
+            <span>Content Batches</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setActiveTab("social-media")}
+            className={`inline-flex items-center gap-2 rounded-[9px] px-4 py-2 text-xs font-semibold transition-colors ${
+              activeTab === "social-media"
+                ? "bg-[var(--hr-forest)] text-white"
+                : "border border-[var(--hr-border)] bg-card text-[var(--hr-muted)] hover:text-[var(--hr-ink)]"
+            }`}
+          >
+            <Share2 className="h-3.5 w-3.5" />
+            <span>Social Media</span>
+          </button>
+        </div>
+
+        {activeTab === "social-media" ? (
+          <SocialMediaReviewView />
+        ) : (
+          <>
+            {/* Filter & Sort Bar */}
         <section className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--hr-border)] pb-4">
           <div className="flex flex-wrap items-center gap-1.5">
             {STATUS_TABS.map((tab) => (
@@ -466,6 +504,8 @@ export function HumanReviewOverview() {
               );
             })}
           </div>
+        )}
+          </>
         )}
       </div>
     </div>
