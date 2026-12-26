@@ -623,7 +623,7 @@ export function BatchWorkspace({ batchId }: { batchId: string }) {
             {/* Content Cards Grid, List, or Social Media */}
             {categoryTab === "social_media" ? (
               <div className="pb-20">
-                <SocialMediaReviewView batchId={batchId} />
+                <SocialMediaReviewView batchId={batchId} humanReviewOnly />
               </div>
             ) : filteredItems.length === 0 ? (
               <div className="rounded-[12px] border border-[var(--hr-border)] bg-card p-10 text-center">

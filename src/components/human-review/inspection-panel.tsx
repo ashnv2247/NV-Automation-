@@ -515,7 +515,7 @@ export function ContentInspectionPanel({
         {/* Tab: Content (Editable) */}
         {tab === "content" && (
           <form onSubmit={handleSaveEdits} className="space-y-4">
-            {item.content_type !== "magazine" && (
+            {item.content_type !== "magazine" && item.content_type !== "social_media" && (
               <ImageUploader
                 type={item.content_type}
                 recordId={item.id}

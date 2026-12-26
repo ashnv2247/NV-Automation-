@@ -33,7 +33,8 @@ export type PermissionKey =
   | "segments.read" | "segments.write"
   | "templates.read" | "templates.write"
   | "campaigns.read" | "campaigns.write" | "campaigns.mark_ready" | "campaigns.change_execution_state"
-  | "suppressions.read" | "suppressions.write";
+  | "suppressions.read" | "suppressions.write"
+  | "social.read" | "social.plan" | "social.prepare" | "social.qa" | "social.coordinate" | "social.review" | "social.publish";
 
 export type ContentType = "event" | "business" | "offer";
 
@@ -83,7 +84,7 @@ export interface ProfileRecord {
 
 export interface WorkflowRecord {
   id: string;
-  workflow_code: "W01" | "W04B";
+  workflow_code: "W01" | "W04B" | "B_SOCIAL";
   name: string;
   description: string | null;
   enabled: boolean;
@@ -111,7 +112,7 @@ export interface AgentRecord {
   description: string | null;
   provider: string;
   workflow_id: string;
-  workflow_code: "W01" | "W04B";
+  workflow_code: "W01" | "W04B" | "B_SOCIAL";
   status: "active" | "disabled";
   permissions: PermissionKey[];
   last_seen_at: string | null;
@@ -460,7 +461,7 @@ export type AuthenticatedActor =
       agent_code: string;
       name: string;
       workflow_id: string;
-      workflow_code: "W01" | "W04B";
+      workflow_code: "W01" | "W04B" | "B_SOCIAL";
       credential_id: string;
       permissions: PermissionKey[];
     };

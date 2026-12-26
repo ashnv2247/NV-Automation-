@@ -1,6 +1,6 @@
-export type ReviewContentType = "event" | "business" | "offer" | "magazine";
+export type ReviewContentType = "event" | "business" | "offer" | "magazine" | "social_media";
 
-export type BatchType = "daily_content" | "magazine";
+export type BatchType = "daily_content" | "magazine" | "social_media";
 
 export type BatchReviewStatus =
   | "awaiting_review"
@@ -136,6 +136,7 @@ export interface ReviewBatchSummary {
     businesses: number;
     offers: number;
     magazines: number;
+    social_media: number;
     reviewed: number;
     approved: number;
     rejected: number;

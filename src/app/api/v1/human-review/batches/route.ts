@@ -18,7 +18,7 @@ export async function GET(request: Request) {
 
 const a7BatchSchema = z.object({
   name: z.string().optional(),
-  batch_type: z.enum(["daily_content", "magazine"]).optional(),
+  batch_type: z.enum(["daily_content", "magazine", "social_media"]).optional(),
   geographic_scope: z.string().optional(),
   mark_notification_sent: z.boolean().optional()
 });

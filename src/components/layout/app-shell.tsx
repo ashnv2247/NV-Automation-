@@ -21,6 +21,7 @@ import {
   Moon,
   PanelLeftClose,
   PanelLeftOpen,
+  Share2,
   Sun,
   Tag,
   UserRoundSearch,
@@ -38,6 +39,7 @@ const mainLinks = [
   { href: "/businesses", label: "Businesses", icon: Building2 },
   { href: "/magazines", label: "Magazines", icon: BookOpen },
   { href: "/offers", label: "Offers", icon: Tag },
+  { href: "/social-media", label: "Social Media", icon: Share2 },
   { href: "/leads", label: "Leads", icon: UserRoundSearch },
   { href: "/contacts", label: "Contacts", icon: ContactRound },
   { href: "/outreach/segments", label: "Segments", icon: Users },
@@ -57,7 +59,7 @@ const utilityLinks = [
 const topLinks = [
   { href: "/dashboard", label: "Overview", match: (path: string) => path === "/dashboard" },
   { href: "/human-review", label: "Human Review", match: (path: string) => path.startsWith("/human-review") },
-  { href: "/events", label: "Content", match: (path: string) => ["/events", "/businesses", "/magazines", "/offers"].some((p) => path.startsWith(p)) },
+  { href: "/events", label: "Content", match: (path: string) => ["/events", "/businesses", "/magazines", "/offers", "/social-media"].some((p) => path.startsWith(p)) },
   { href: "/leads", label: "Outreach", match: (path: string) => ["/leads", "/contacts", "/outreach"].some((p) => path.startsWith(p)) },
   { href: "/agents", label: "Agents", match: (path: string) => ["/agents", "/agent-guide", "/settings"].some((p) => path.startsWith(p)) }
 ];

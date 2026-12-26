@@ -148,13 +148,14 @@ export async function listReviewBatches(
 ): Promise<{ batches: ReviewBatchSummary[]; metrics: HumanReviewOverviewMetrics }> {
   const sb = getSupabaseAdmin();
 
-  const [batchesRes, decisionsRes, eventsRes, businessesRes, offersRes, magazinesRes] = await Promise.all([
+  const [batchesRes, decisionsRes, eventsRes, businessesRes, offersRes, magazinesRes, socialRes] = await Promise.all([
     sb.from("review_batches").select("*").order("created_at", { ascending: false }).limit(200),
     sb.from("review_decisions").select("*"),
     sb.from("events").select("id, batch_id, status, preparation_status, is_published, last_publish_error, permanent_image_url, image_url, published_at, title, suburb"),
     sb.from("businesses").select("id, batch_id, status, preparation_status, is_published, last_publish_error, permanent_image_url, image_url, published_at, business_name, suburb"),
     sb.from("offers").select("id, batch_id, status, preparation_status, is_published, last_publish_error, permanent_image_url, image_url, published_at, title, suburb"),
-    sb.from("magazines").select("id, batch_id, status, preparation_status, is_published, last_publish_error, cover_image_url, published_at, title, month, year")
+    sb.from("magazines").select("id, batch_id, status, preparation_status, is_published, last_publish_error, cover_image_url, published_at, title, month, year"),
+    sb.from("social_media_posts").select("id, batch_id, status, preparation_status, media_urls, published_at, title, platform")
   ]);
 
   if (batchesRes.error) throw new AppError("DB_ERROR", batchesRes.error.message, 500);
@@ -162,6 +163,7 @@ export async function listReviewBatches(
   if (businessesRes.error) throw new AppError("DB_ERROR", businessesRes.error.message, 500);
   if (offersRes.error) throw new AppError("DB_ERROR", offersRes.error.message, 500);
   if (magazinesRes.error) throw new AppError("DB_ERROR", magazinesRes.error.message, 500);
+  if (socialRes.error) throw new AppError("DB_ERROR", socialRes.error.message, 500);
 
   const decisionsMap = new Map<string, ReviewDecisionRecord>();
   for (const d of (decisionsRes.data ?? []) as ReviewDecisionRecord[]) {
@@ -172,7 +174,15 @@ export async function listReviewBatches(
     ...(eventsRes.data ?? []).map((row) => ({ type: "event" as const, row })),
     ...(businessesRes.data ?? []).map((row) => ({ type: "business" as const, row })),
     ...(offersRes.data ?? []).map((row) => ({ type: "offer" as const, row })),
-    ...(magazinesRes.data ?? []).map((row) => ({ type: "magazine" as const, row }))
+    ...(magazinesRes.data ?? []).map((row) => ({ type: "magazine" as const, row })),
+    ...(socialRes.data ?? []).map((row) => ({
+      type: "social_media" as const,
+      row: {
+        ...row,
+        is_published: row.status === "Published",
+        image_url: Array.isArray(row.media_urls) ? (row.media_urls[0] ?? null) : null
+      }
+    }))
   ];
 
   // Overview metrics across the platform
@@ -232,6 +242,7 @@ export async function listReviewBatches(
     let businesses = 0;
     let offers = 0;
     let magazines = 0;
+    let social_media = 0;
     let approved = 0;
     let rejected = 0;
     let revision_requested = 0;
@@ -245,6 +256,7 @@ export async function listReviewBatches(
       else if (type === "business") businesses += 1;
       else if (type === "offer") offers += 1;
       else if (type === "magazine") magazines += 1;
+      else if (type === "social_media") social_media += 1;
 
       const img = resolveDisplayImageUrl(
         (row.permanent_image_url as string | null) ??
@@ -299,6 +311,7 @@ export async function listReviewBatches(
         businesses,
         offers,
         magazines,
+        social_media,
         reviewed,
         approved,
         rejected,
@@ -442,6 +455,7 @@ export async function getReviewBatchDetail(batchId: string): Promise<{
         businesses,
         offers,
         magazines,
+        social_media: 0,
         reviewed,
         approved,
         rejected,
@@ -474,7 +488,11 @@ export async function createOrSyncReviewBatch(input: {
   });
   const name =
     input.name?.trim() ||
-    (batchType === "magazine" ? `Magazine Edition — ${todayLabel}` : `Daily Content — ${todayLabel}`);
+    (batchType === "magazine"
+      ? `Magazine Edition — ${todayLabel}`
+      : batchType === "social_media"
+        ? `Social Media — ${todayLabel}`
+        : `Daily Content — ${todayLabel}`);
 
   // Idempotent check: reuse existing active awaiting_review batch with same name & type
   const { data: existing } = await sb
@@ -504,29 +522,40 @@ export async function createOrSyncReviewBatch(input: {
   }
 
   // Assign unbatched, unpublished, non-rejected records into this batch
-  const targetTypes =
-    batchType === "magazine"
-      ? [{ type: "magazine", table: "magazines" }]
-      : [
-          { type: "event", table: "events" },
-          { type: "business", table: "businesses" },
-          { type: "offer", table: "offers" }
-        ];
-
-  const allowedPrepStatuses =
-    batchType === "magazine" ? ["prepared", "qa_passed", "ready"] : ["qa_passed", "ready"];
-
   let assignedCount = 0;
-  for (const t of targetTypes) {
+  if (batchType === "social_media") {
     const { data: updated } = await sb
-      .from(t.table)
-      .update({ batch_id: batch.id, batch_name: batch.name })
+      .from("social_media_posts")
+      .update({ batch_id: batch.id })
       .is("batch_id", null)
-      .eq("is_published", false)
-      .neq("status", "rejected")
-      .in("preparation_status", allowedPrepStatuses)
+      .eq("preparation_status", "ready")
+      .eq("status", "Pending Review")
       .select("id");
-    assignedCount += (updated ?? []).length;
+    assignedCount = (updated ?? []).length;
+  } else {
+    const targetTypes =
+      batchType === "magazine"
+        ? [{ type: "magazine", table: "magazines" }]
+        : [
+            { type: "event", table: "events" },
+            { type: "business", table: "businesses" },
+            { type: "offer", table: "offers" }
+          ];
+
+    const allowedPrepStatuses =
+      batchType === "magazine" ? ["prepared", "qa_passed", "ready"] : ["qa_passed", "ready"];
+
+    for (const t of targetTypes) {
+      const { data: updated } = await sb
+        .from(t.table)
+        .update({ batch_id: batch.id, batch_name: batch.name })
+        .is("batch_id", null)
+        .eq("is_published", false)
+        .neq("status", "rejected")
+        .in("preparation_status", allowedPrepStatuses)
+        .select("id");
+      assignedCount += (updated ?? []).length;
+    }
   }
 
   return {

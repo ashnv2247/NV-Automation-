@@ -4,23 +4,33 @@ import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   AlertCircle,
+  Bot,
+  Calendar,
   Check,
   ChevronLeft,
   ChevronRight,
+  Copy,
+  Download,
   ExternalLink,
   Facebook,
   Hash,
   Image as ImageIcon,
   Instagram,
+  Maximize2,
   Pencil,
   RefreshCw,
   RotateCcw,
   Search,
   Share2,
+  ShieldCheck,
   X,
   XCircle
 } from "lucide-react";
-import type { SocialMediaPost, SocialMediaStatus } from "@/types/social-media";
+import {
+  SOCIAL_CONTENT_TYPE_META,
+  type SocialMediaPost,
+  type SocialMediaStatus
+} from "@/types/social-media";
 
 const STATUS_STYLES: Record<SocialMediaStatus, string> = {
   "Pending Review": "bg-[var(--hr-warm)] text-[var(--hr-ink)] border-[var(--hr-border)]",
@@ -47,13 +57,36 @@ function formatSydneyDate(iso: string): string {
   }).format(dt);
 }
 
-function MediaCarousel({ urls, title }: { urls: string[]; title: string }) {
+function formatEditorialDate(dateStr: string | null): string | null {
+  if (!dateStr) return null;
+  const dt = new Date(`${dateStr}T00:00:00+11:00`);
+  if (Number.isNaN(dt.getTime())) return dateStr;
+  return new Intl.DateTimeFormat("en-AU", {
+    weekday: "short",
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+    timeZone: "Australia/Sydney"
+  }).format(dt);
+}
+
+function MediaCarousel({
+  urls,
+  title,
+  onOpenLightbox
+}: {
+  urls: string[];
+  title: string;
+  onOpenLightbox: (url: string) => void;
+}) {
   const [index, setIndex] = useState(0);
+  const [imgError, setImgError] = useState<Record<number, boolean>>({});
+
   if (urls.length === 0) {
     return (
-      <div className="flex aspect-[4/3] w-full flex-col items-center justify-center gap-2 bg-[var(--hr-warm)] text-[var(--hr-muted)]">
+      <div className="flex aspect-[4/5] max-h-[380px] w-full flex-col items-center justify-center gap-2 bg-[var(--hr-warm)] text-[var(--hr-muted)]">
         <ImageIcon className="h-8 w-8 opacity-40" />
-        <span className="text-xs">No media attached</span>
+        <span className="text-xs">No poster media attached</span>
       </div>
     );
   }
@@ -62,17 +95,46 @@ function MediaCarousel({ urls, title }: { urls: string[]; title: string }) {
   const current = urls[safeIdx] ?? "";
 
   return (
-    <div className="group relative aspect-[4/3] w-full overflow-hidden bg-[var(--hr-warm)]">
+    <div className="group relative flex max-h-[420px] min-h-[260px] w-full items-center justify-center overflow-hidden bg-[var(--hr-warm)]">
       {isVideoUrl(current) ? (
-        <video src={current} controls className="h-full w-full object-cover" />
+        <video src={current} controls className="max-h-[420px] w-full object-contain" />
+      ) : imgError[safeIdx] ? (
+        <div className="flex flex-col items-center justify-center gap-2 p-6 text-center text-[var(--hr-muted)]">
+          <ImageIcon className="h-8 w-8 opacity-40" />
+          <span className="text-xs">Poster preview unavailable</span>
+        </div>
       ) : (
         <img
           src={current}
           alt={`${title} media ${safeIdx + 1}`}
           loading="lazy"
           referrerPolicy="no-referrer"
-          className="h-full w-full object-cover"
+          onError={() => setImgError((prev) => ({ ...prev, [safeIdx]: true }))}
+          className="max-h-[420px] w-full object-contain"
         />
+      )}
+
+      {!isVideoUrl(current) && !imgError[safeIdx] && (
+        <div className="absolute bottom-2.5 right-2.5 flex items-center gap-1.5 opacity-0 transition-opacity group-hover:opacity-100">
+          <a
+            href={current}
+            download
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex items-center gap-1 rounded-[7px] bg-black/65 px-2.5 py-1 text-[11px] font-medium text-white hover:bg-black/80"
+          >
+            <Download className="h-3 w-3" />
+            <span>Download</span>
+          </a>
+          <button
+            type="button"
+            onClick={() => onOpenLightbox(current)}
+            className="inline-flex items-center gap-1 rounded-[7px] bg-black/65 px-2.5 py-1 text-[11px] font-medium text-white hover:bg-black/80"
+          >
+            <Maximize2 className="h-3 w-3" />
+            <span>Full</span>
+          </button>
+        </div>
       )}
 
       {urls.length > 1 && (
@@ -118,6 +180,8 @@ function MediaCarousel({ urls, title }: { urls: string[]; title: string }) {
 function SocialMediaCard({
   post,
   onMutate,
+  onOpenLightbox,
+  onNotify,
   isSaving
 }: {
   post: SocialMediaPost;
@@ -127,7 +191,10 @@ function SocialMediaCard({
     hashtags?: string[];
     status?: SocialMediaStatus;
     review_feedback?: string | null;
+    action?: "edit" | "approve" | "request_revision" | "reject";
   }) => Promise<void>;
+  onOpenLightbox: (url: string) => void;
+  onNotify: (msg: string) => void;
   isSaving: boolean;
 }) {
   const [editing, setEditing] = useState(false);
@@ -137,6 +204,8 @@ function SocialMediaCard({
   const [feedbackDraft, setFeedbackDraft] = useState(post.review_feedback ?? "");
 
   const isInstagram = post.platform === "Instagram";
+  const typeMeta = post.content_type ? SOCIAL_CONTENT_TYPE_META[post.content_type] : null;
+  const editorialDate = formatEditorialDate(post.content_date);
 
   async function handleSaveEdit() {
     const parsedTags = hashtagsDraft
@@ -146,19 +215,34 @@ function SocialMediaCard({
     await onMutate({
       id: post.id,
       caption: captionDraft,
-      hashtags: parsedTags
+      hashtags: parsedTags,
+      action: "edit"
     });
     setEditing(false);
   }
 
   async function handleSubmitFeedback() {
     if (!feedbackMode) return;
+    if (feedbackMode === "Needs Revision" && !feedbackDraft.trim()) {
+      onNotify("Please enter revision feedback before confirming.");
+      return;
+    }
     await onMutate({
       id: post.id,
       status: feedbackMode,
-      review_feedback: feedbackDraft.trim() || null
+      review_feedback: feedbackDraft.trim() || null,
+      action: feedbackMode === "Needs Revision" ? "request_revision" : "reject"
     });
     setFeedbackMode(null);
+  }
+
+  async function copyText(text: string, label: string) {
+    try {
+      await navigator.clipboard.writeText(text);
+      onNotify(`Copied ${label} to clipboard.`);
+    } catch {
+      onNotify(`Could not copy ${label}.`);
+    }
   }
 
   return (
@@ -166,7 +250,7 @@ function SocialMediaCard({
       {/* Post Header */}
       <div className="flex items-start justify-between gap-3 border-b border-[var(--hr-border)] px-5 py-3.5">
         <div className="min-w-0">
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-wrap items-center gap-1.5">
             <span
               className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${
                 isInstagram
@@ -177,18 +261,42 @@ function SocialMediaCard({
               {isInstagram ? <Instagram className="h-3 w-3" /> : <Facebook className="h-3 w-3" />}
               <span>{post.platform}</span>
             </span>
+
             <span
               className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-[11px] font-medium ${STATUS_STYLES[post.status]}`}
             >
               {post.status}
             </span>
+
+            {post.qa_score !== null && (
+              <span className="inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50/70 px-2 py-0.5 text-[11px] font-medium text-[var(--hr-success)] dark:bg-emerald-950/30">
+                <ShieldCheck className="h-3 w-3" />
+                <span>QA {post.qa_score}/100</span>
+              </span>
+            )}
           </div>
+
           <h3 className="font-editorial mt-2 truncate text-lg font-semibold text-[var(--hr-ink)]">
             {post.title}
           </h3>
-          <p className="text-[11px] text-[var(--hr-muted)]">
-            Created {formatSydneyDate(post.created_at)}
-          </p>
+
+          <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-[var(--hr-muted)]">
+            {typeMeta && <span>{typeMeta.label}</span>}
+            {post.assigned_agent && (
+              <span className="inline-flex items-center gap-1">
+                <Bot className="h-3 w-3" />
+                <span>{post.assigned_agent}</span>
+              </span>
+            )}
+            {editorialDate && (
+              <span className="inline-flex items-center gap-1">
+                <Calendar className="h-3 w-3" />
+                <span>{editorialDate}</span>
+              </span>
+            )}
+            {post.preparation_version > 0 && <span>v{post.preparation_version}</span>}
+            <span>Created {formatSydneyDate(post.created_at)}</span>
+          </div>
         </div>
 
         {!editing && (
@@ -208,9 +316,13 @@ function SocialMediaCard({
       </div>
 
       {/* Media Preview */}
-      <MediaCarousel urls={post.media_urls} title={post.title} />
+      <MediaCarousel
+        urls={post.media_urls}
+        title={post.title}
+        onOpenLightbox={onOpenLightbox}
+      />
 
-      {/* Caption & Hashtags */}
+      {/* Caption, Hashtags & Source Links */}
       <div className="flex flex-1 flex-col justify-between gap-4 p-5">
         {editing ? (
           <div className="space-y-3">
@@ -276,6 +388,29 @@ function SocialMediaCard({
               </div>
             )}
 
+            <div className="flex flex-wrap items-center gap-2 pt-1">
+              {post.caption && (
+                <button
+                  type="button"
+                  onClick={() => copyText(post.caption, "caption")}
+                  className="inline-flex items-center gap-1 rounded-[7px] border border-[var(--hr-border)] px-2 py-1 text-[11px] font-medium text-[var(--hr-muted)] hover:bg-[var(--hr-warm)] hover:text-[var(--hr-ink)]"
+                >
+                  <Copy className="h-3 w-3" />
+                  <span>Copy caption</span>
+                </button>
+              )}
+              {post.hashtags.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => copyText(post.hashtags.join(" "), "hashtags")}
+                  className="inline-flex items-center gap-1 rounded-[7px] border border-[var(--hr-border)] px-2 py-1 text-[11px] font-medium text-[var(--hr-muted)] hover:bg-[var(--hr-warm)] hover:text-[var(--hr-ink)]"
+                >
+                  <Copy className="h-3 w-3" />
+                  <span>Copy hashtags</span>
+                </button>
+              )}
+            </div>
+
             {post.source_url && (
               <a
                 href={post.source_url}
@@ -286,6 +421,46 @@ function SocialMediaCard({
                 <ExternalLink className="h-3.5 w-3.5" />
                 <span>View original Neighbourhood Voice link</span>
               </a>
+            )}
+
+            {post.source_records.length > 0 && (
+              <div className="space-y-1 border-t border-[var(--hr-border)]/70 pt-2.5">
+                <p className="text-[11px] font-semibold uppercase tracking-wide text-[var(--hr-muted)]">
+                  Source references ({post.source_records.length})
+                </p>
+                <ul className="space-y-1 text-xs">
+                  {post.source_records.map((ref) => (
+                    <li key={`${ref.content_type}:${ref.record_id}`} className="flex items-center justify-between gap-2">
+                      <span className="truncate text-[var(--hr-ink)]">
+                        <span className="mr-1.5 rounded bg-[var(--hr-warm)] px-1.5 py-0.5 text-[10px] uppercase text-[var(--hr-muted)]">
+                          {ref.content_type}
+                        </span>
+                        {ref.title || ref.record_id}
+                        {ref.available === false && (
+                          <span className="ml-1.5 text-[10px] text-[var(--hr-destructive)]">(unavailable)</span>
+                        )}
+                      </span>
+                      {ref.published_url && (
+                        <a
+                          href={ref.published_url}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="shrink-0 text-[11px] font-medium text-[var(--hr-forest)] hover:underline"
+                        >
+                          Open
+                        </a>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+
+            {post.qa_feedback && (
+              <div className="rounded-[8px] border border-[var(--hr-border)] bg-[var(--hr-warm)]/60 px-3 py-2 text-xs text-[var(--hr-ink)]">
+                <span className="font-semibold">QA notes: </span>
+                {post.qa_feedback}
+              </div>
             )}
 
             {post.review_feedback && (
@@ -302,14 +477,14 @@ function SocialMediaCard({
           <div className="space-y-2 rounded-[10px] border border-[var(--hr-border)] bg-[var(--hr-warm)]/60 p-3">
             <p className="text-xs font-semibold text-[var(--hr-ink)]">
               {feedbackMode === "Needs Revision"
-                ? "Revision notes (optional)"
+                ? "Revision feedback (required)"
                 : "Rejection reason (optional)"}
             </p>
             <textarea
               rows={2}
               value={feedbackDraft}
               onChange={(e) => setFeedbackDraft(e.target.value)}
-              placeholder="Add feedback for the content agent..."
+              placeholder="Add clear instructions for the agent..."
               className="w-full rounded-[8px] border border-[var(--hr-border)] bg-card p-2 text-xs focus:border-[var(--hr-forest)] focus:outline-none"
             />
             <div className="flex items-center justify-end gap-2">
@@ -340,7 +515,7 @@ function SocialMediaCard({
             <button
               type="button"
               disabled={isSaving}
-              onClick={() => onMutate({ id: post.id, status: "Approved" })}
+              onClick={() => onMutate({ id: post.id, status: "Approved", action: "approve" })}
               className="inline-flex h-8 items-center gap-1.5 rounded-[8px] bg-[var(--hr-forest)] px-3 text-xs font-semibold text-white transition hover:bg-[var(--hr-forest-hover)] disabled:opacity-50"
             >
               <Check className="h-3.5 w-3.5" />
@@ -377,12 +552,19 @@ function SocialMediaCard({
   );
 }
 
-export function SocialMediaReviewView({ batchId }: { batchId?: string }) {
+export function SocialMediaReviewView({
+  batchId,
+  humanReviewOnly = false
+}: {
+  batchId?: string;
+  humanReviewOnly?: boolean;
+}) {
   const queryClient = useQueryClient();
   const [statusFilter, setStatusFilter] = useState<string>("all");
   const [platformFilter, setPlatformFilter] = useState<string>("all");
   const [searchInput, setSearchInput] = useState<string>("");
   const [toast, setToast] = useState<string | null>(null);
+  const [lightboxUrl, setLightboxUrl] = useState<string | null>(null);
 
   const { data, isLoading, error, refetch, isFetching } = useQuery<{
     posts: SocialMediaPost[];
@@ -395,10 +577,18 @@ export function SocialMediaReviewView({ batchId }: { batchId?: string }) {
       published: number;
     };
   }>({
-    queryKey: ["human-review-social-media", batchId ?? "all", statusFilter, platformFilter, searchInput],
+    queryKey: [
+      "human-review-social-media",
+      batchId ?? "all",
+      humanReviewOnly ? "hr" : "all",
+      statusFilter,
+      platformFilter,
+      searchInput
+    ],
     queryFn: async () => {
       const params = new URLSearchParams();
       if (batchId) params.set("batch_id", batchId);
+      if (humanReviewOnly) params.set("human_review_only", "true");
       if (statusFilter !== "all") params.set("status", statusFilter);
       if (platformFilter !== "all") params.set("platform", platformFilter);
       if (searchInput.trim()) params.set("search", searchInput.trim());
@@ -421,6 +611,7 @@ export function SocialMediaReviewView({ batchId }: { batchId?: string }) {
       hashtags?: string[];
       status?: SocialMediaStatus;
       review_feedback?: string | null;
+      action?: "edit" | "approve" | "request_revision" | "reject";
     }) => {
       const res = await fetch("/api/ops/human-review/social-media", {
         method: "PATCH",
@@ -436,6 +627,8 @@ export function SocialMediaReviewView({ batchId }: { batchId?: string }) {
     onSuccess: (updated) => {
       setToast(`Updated "${updated.title}" (${updated.status}).`);
       void queryClient.invalidateQueries({ queryKey: ["human-review-social-media"] });
+      void queryClient.invalidateQueries({ queryKey: ["social-media-workflow"] });
+      void queryClient.invalidateQueries({ queryKey: ["human-review-batches"] });
     },
     onError: (err) => {
       setToast(err instanceof Error ? err.message : "Update failed.");
@@ -451,7 +644,7 @@ export function SocialMediaReviewView({ batchId }: { batchId?: string }) {
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-[12px] border border-[var(--hr-border)] bg-card px-4 py-3">
         <div className="flex flex-wrap items-center gap-2 text-xs">
           <span className="font-semibold text-[var(--hr-ink)]">
-            {counts?.total ?? 0} posts
+            {posts.length} shown
           </span>
           <span className="text-[var(--hr-muted)]">·</span>
           <span className="text-[var(--hr-muted)]">{counts?.pending ?? 0} pending</span>
@@ -544,9 +737,9 @@ export function SocialMediaReviewView({ batchId }: { batchId?: string }) {
       ) : posts.length === 0 ? (
         <div className="rounded-[12px] border border-[var(--hr-border)] bg-card p-12 text-center">
           <Share2 className="mx-auto h-9 w-9 text-[var(--hr-forest)]/60" />
-          <h2 className="font-editorial mt-3 text-xl font-semibold">No social media posts yet.</h2>
+          <h2 className="font-editorial mt-3 text-xl font-semibold">No social media posts ready for review.</h2>
           <p className="mx-auto mt-1.5 max-w-md text-sm text-[var(--hr-muted)]">
-            Facebook and Instagram posts inserted into <code className="font-mono text-xs">social_media_posts</code> will appear here for human review.
+            QA-approved Facebook and Instagram posts coordinated into a review batch (as well as legacy posts) appear here.
           </p>
         </div>
       ) : (
@@ -556,11 +749,36 @@ export function SocialMediaReviewView({ batchId }: { batchId?: string }) {
               key={post.id}
               post={post}
               isSaving={mutation.isPending}
+              onOpenLightbox={(url) => setLightboxUrl(url)}
+              onNotify={(msg) => setToast(msg)}
               onMutate={async (payload) => {
                 await mutation.mutateAsync(payload);
               }}
             />
           ))}
+        </div>
+      )}
+
+      {lightboxUrl && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4"
+          onClick={() => setLightboxUrl(null)}
+        >
+          <button
+            type="button"
+            aria-label="Close full resolution preview"
+            onClick={() => setLightboxUrl(null)}
+            className="absolute right-5 top-5 rounded-full bg-white/15 p-2 text-white hover:bg-white/25"
+          >
+            <X className="h-5 w-5" />
+          </button>
+          <img
+            src={lightboxUrl}
+            alt="Full resolution poster"
+            referrerPolicy="no-referrer"
+            className="max-h-[90dvh] max-w-[92vw] rounded-[12px] object-contain"
+            onClick={(e) => e.stopPropagation()}
+          />
         </div>
       )}
     </div>

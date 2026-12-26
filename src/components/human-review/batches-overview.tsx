@@ -303,7 +303,7 @@ export function HumanReviewOverview() {
         </div>
 
         {activeTab === "social-media" ? (
-          <SocialMediaReviewView />
+          <SocialMediaReviewView humanReviewOnly />
         ) : (
           <>
             {/* Filter & Sort Bar */}
@@ -335,6 +335,7 @@ export function HumanReviewOverview() {
               <option value="all">All batch types</option>
               <option value="daily_content">Daily content</option>
               <option value="magazine">Magazine editions</option>
+              <option value="social_media">Social media</option>
             </select>
 
             <select

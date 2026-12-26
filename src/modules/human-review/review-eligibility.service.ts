@@ -120,11 +120,11 @@ export function evaluateRecordReadiness(
   const warnings: string[] = [...qa.warnings];
   const errors: string[] = [];
 
-  if (row.status === "rejected" || decision?.decision === "rejected") {
+  if (row.status === "rejected" || row.status === "Rejected" || decision?.decision === "rejected") {
     errors.push("Record is rejected.");
   }
-  if (row.is_published) {
-    warnings.push("Already published to Neighbourhood Voice.");
+  if (row.is_published || row.status === "Published") {
+    warnings.push("Already published.");
   }
   if (qaState.stale) {
     errors.push("Content changed after QA; re-verification required.");
@@ -154,9 +154,12 @@ export function evaluateRecordReadiness(
   } else if (type === "magazine") {
     if (!row.title) errors.push("Missing magazine title.");
     if (!row.pdf_url) errors.push("Missing magazine PDF URL.");
+  } else if (type === "social_media") {
+    if (!row.title) errors.push("Missing social media post title.");
   }
 
   const eligibleToPublish =
+    type !== "social_media" &&
     !row.is_published &&
     errors.length === 0 &&
     decision?.decision === "approved" &&
