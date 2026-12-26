@@ -4,8 +4,8 @@ import net from "node:net";
 import { getSupabaseAdmin } from "@/lib/database/supabase-server";
 import { AppError, ValidationError } from "@/lib/errors";
 
-export type Stage2ContentType = "event" | "business" | "offer";
-export type AssetPurpose = "cover" | "logo" | "social" | "branded";
+export type Stage2ContentType = "event" | "business" | "offer" | "magazine" | "social_media";
+export type AssetPurpose = "cover" | "logo" | "social" | "branded" | "poster";
 export type StorageProvider = "cloudinary" | "supabase_fallback";
 
 const ALLOWED_MIME_TYPES = new Set(["image/jpeg", "image/png", "image/webp"]);
@@ -36,13 +36,23 @@ export function buildCanonicalAssetPathname(
   recordId: string,
   purpose: AssetPurpose = "cover",
   now: Date = new Date()
-): { publicId: string; pathname: string } {
-  const folder = type === "event" ? "events" : type === "business" ? "businesses" : "offers";
+): { assetFolder: string; publicId: string; pathname: string } {
+  const folder =
+    type === "event"
+      ? "events"
+      : type === "business"
+        ? "businesses"
+        : type === "offer"
+          ? "offers"
+          : type === "magazine"
+            ? "magazines"
+            : "social-media";
   const yyyy = String(now.getUTCFullYear());
   const mm = String(now.getUTCMonth() + 1).padStart(2, "0");
   const versionUuid = randomUUID();
-  const publicId = `neighbourhood-voice/${folder}/${yyyy}/${mm}/${recordId}/${purpose}-${versionUuid}`;
-  return { publicId, pathname: publicId };
+  const assetFolder = `neighbourhood-voice/${folder}/${yyyy}/${mm}/${recordId}`;
+  const publicId = `${assetFolder}/${purpose}-${versionUuid}`;
+  return { assetFolder, publicId, pathname: publicId };
 }
 
 export function detectImageFormatAndDimensions(buf: Buffer): {
@@ -254,7 +264,11 @@ export async function uploadPermanentImage(params: {
   purpose?: AssetPurpose;
 }): Promise<StoredImageResult> {
   const validated = validateImageBuffer(params.buffer, params.declaredMime);
-  const { publicId } = buildCanonicalAssetPathname(params.type, params.recordId, params.purpose ?? "cover");
+  const { assetFolder, publicId } = buildCanonicalAssetPathname(
+    params.type,
+    params.recordId,
+    params.purpose ?? (params.type === "social_media" ? "poster" : "cover")
+  );
   const ext = validated.mimeType === "image/png" ? "png" : validated.mimeType === "image/webp" ? "webp" : "jpg";
 
   if (isCloudinaryConfigured()) {
@@ -262,12 +276,13 @@ export async function uploadPermanentImage(params: {
     const apiKey = process.env.CLOUDINARY_API_KEY!;
     const apiSecret = process.env.CLOUDINARY_API_SECRET!;
     const timestamp = Math.floor(Date.now() / 1000);
-    const sigBase = `public_id=${publicId}&timestamp=${timestamp}${apiSecret}`;
+    const sigBase = `asset_folder=${assetFolder}&public_id=${publicId}&timestamp=${timestamp}${apiSecret}`;
     const signature = createHash("sha1").update(sigBase).digest("hex");
 
     const form = new FormData();
     form.append("file", new Blob([new Uint8Array(params.buffer)], { type: validated.mimeType }), `${params.fileName || "image"}.${ext}`);
     form.append("api_key", apiKey);
+    form.append("asset_folder", assetFolder);
     form.append("timestamp", String(timestamp));
     form.append("public_id", publicId);
     form.append("signature", signature);

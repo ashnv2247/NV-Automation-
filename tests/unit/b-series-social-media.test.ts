@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { deriveSocialStage } from "@/modules/human-review/social-media.service";
 import { evaluateRecordReadiness } from "@/modules/human-review/review-eligibility.service";
+import { buildCanonicalAssetPathname } from "@/modules/media/cloudinary.service";
 import { SOCIAL_CONTENT_TYPE_META, type SocialMediaPost } from "@/types/social-media";
 
 function makePost(overrides: Partial<SocialMediaPost> = {}): SocialMediaPost {
@@ -92,5 +93,15 @@ describe("B-Series social media workflow", () => {
     );
     expect(eligibility.qa_passed).toBe(true);
     expect(eligibility.eligible_to_publish).toBe(false);
+  });
+
+  it("builds predictable Cloudinary assetFolder and publicId paths", () => {
+    const fixedDate = new Date("2026-12-27T00:00:00.000Z");
+    const social = buildCanonicalAssetPathname("social_media", "post-123", "poster", fixedDate);
+    expect(social.assetFolder).toBe("neighbourhood-voice/social-media/2026/12/post-123");
+    expect(social.publicId.startsWith("neighbourhood-voice/social-media/2026/12/post-123/poster-")).toBe(true);
+
+    const evt = buildCanonicalAssetPathname("event", "evt-456", "cover", fixedDate);
+    expect(evt.assetFolder).toBe("neighbourhood-voice/events/2026/12/evt-456");
   });
 });

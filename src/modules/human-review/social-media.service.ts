@@ -1,5 +1,6 @@
 import { getSupabaseAdmin } from "@/lib/database/supabase-server";
 import { AppError, NotFoundError, ValidationError } from "@/lib/errors";
+import { sweepStagedSocialMediaPosts } from "./social-media-staging.service";
 import type {
   BSeriesAgentCode,
   SocialMediaContentType,
@@ -189,6 +190,13 @@ export async function listSocialMediaPosts(filters?: {
   };
 }> {
   const sb = getSupabaseAdmin();
+  // Opportunistically process any staged or pending-cleanup social media posters
+  try {
+    await sweepStagedSocialMediaPosts(5);
+  } catch {
+    // Non-blocking: UI still renders current DB state if a worker sweep encounters an issue
+  }
+
   let query = sb
     .from("social_media_posts")
     .select("*")
