@@ -1,3 +1,4 @@
+import { deriveMediaStatus } from "@/modules/media/media-status";
 import type {
   BatchReviewStatus,
   QaSummary,
@@ -154,12 +155,21 @@ export function evaluateRecordReadiness(
   } else if (type === "magazine") {
     if (!row.title) errors.push("Missing magazine title.");
     if (!row.pdf_url) errors.push("Missing magazine PDF URL.");
-  } else if (type === "social_media") {
-    if (!row.title) errors.push("Missing social media post title.");
+  }
+
+  const mediaStatus = deriveMediaStatus({
+    image_url: row.image_url as string | null | undefined,
+    permanent_image_url: row.permanent_image_url as string | null | undefined,
+    cover_image_url: row.cover_image_url as string | null | undefined,
+    media_urls: Array.isArray(row.media_urls) ? (row.media_urls as string[]) : null
+  });
+  if (mediaStatus.state === "invalid") {
+    errors.push("Media unavailable.");
+  } else if (mediaStatus.state === "missing") {
+    warnings.push("Media missing.");
   }
 
   const eligibleToPublish =
-    type !== "social_media" &&
     !row.is_published &&
     errors.length === 0 &&
     decision?.decision === "approved" &&

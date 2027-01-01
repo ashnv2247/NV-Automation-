@@ -13,13 +13,12 @@ export async function GET(request: Request) {
     requirePermission(actor, "agents.read");
 
     const sb = getSupabaseAdmin();
-    const [agentsRes, credsRes, socialRes] = await Promise.all([
+    const [agentsRes, credsRes] = await Promise.all([
       sb.from("agents").select("*").order("agent_code", { ascending: true }),
       sb
         .from("agent_credentials")
         .select("id, agent_id, credential_prefix, name, revoked_at, last_used_at, expires_at, created_at")
-        .order("created_at", { ascending: false }),
-      sb.from("social_media_posts").select("assigned_agent, status").not("assigned_agent", "is", null)
+        .order("created_at", { ascending: false })
     ]);
 
     if (agentsRes.error) throw new AppError("DB_ERROR", agentsRes.error.message, 500);
@@ -33,18 +32,12 @@ export async function GET(request: Request) {
       credsByAgent.set(aId, list);
     }
 
-    const assignedCounts = new Map<string, number>();
-    for (const row of (socialRes.data ?? []) as Array<{ assigned_agent: string | null; status: string }>) {
-      if (row.assigned_agent && row.status !== "Rejected" && row.status !== "Published") {
-        assignedCounts.set(row.assigned_agent, (assignedCounts.get(row.assigned_agent) ?? 0) + 1);
-      }
-    }
-
-    const agents = ((agentsRes.data ?? []) as Array<Record<string, unknown>>).map((a) => ({
-      ...a,
-      credentials: credsByAgent.get(String(a.id)) ?? [],
-      assigned_social_count: assignedCounts.get(String(a.agent_code)) ?? 0
-    }));
+    const agents = ((agentsRes.data ?? []) as Array<Record<string, unknown>>)
+      .filter((a) => a.workflow_code !== "B_SOCIAL")
+      .map((a) => ({
+        ...a,
+        credentials: credsByAgent.get(String(a.id)) ?? []
+      }));
 
     return apiSuccess({ agents }, 200, requestId);
   } catch (err) {
@@ -59,7 +52,7 @@ const agentActionSchema = z.discriminatedUnion("action", [
     name: z.string().min(2).max(120),
     description: z.string().optional(),
     provider: z.string().optional(),
-    workflow_code: z.enum(["W01", "W04B", "B_SOCIAL"]),
+    workflow_code: z.enum(["W01", "W04B"]),
     permissions: z.array(z.string())
   }),
   z.object({

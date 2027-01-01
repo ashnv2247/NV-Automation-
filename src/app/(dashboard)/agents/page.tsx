@@ -16,7 +16,6 @@ interface AgentEntry {
   status: "active" | "disabled";
   permissions: string[];
   last_activity_at: string | null;
-  assigned_social_count?: number;
   credentials: Array<{
     id: string;
     credential_prefix: string;
@@ -26,13 +25,10 @@ interface AgentEntry {
   }>;
 }
 
-type SeriesFilter = "all" | "a_series" | "b_series";
-
 export default function AgentsPage() {
   const [revealedSecret, setRevealedSecret] = useState<string | null>(null);
   const [credName, setCredName] = useState("Primary Runtime Key");
   const [selectedAgentId, setSelectedAgentId] = useState<string | null>(null);
-  const [seriesFilter, setSeriesFilter] = useState<SeriesFilter>("all");
   const queryClient = useQueryClient();
 
   const { data, isLoading } = useQuery<{ agents: AgentEntry[] }>({
@@ -44,16 +40,10 @@ export default function AgentsPage() {
     }
   });
 
-  const filteredAgents = useMemo(() => {
-    const list = data?.agents ?? [];
-    if (seriesFilter === "b_series") {
-      return list.filter((a) => a.workflow_code === "B_SOCIAL" || /^B\d+$/i.test(a.agent_code));
-    }
-    if (seriesFilter === "a_series") {
-      return list.filter((a) => a.workflow_code !== "B_SOCIAL" && !/^B\d+$/i.test(a.agent_code));
-    }
-    return list;
-  }, [data?.agents, seriesFilter]);
+  const filteredAgents = useMemo(
+    () => (data?.agents ?? []).filter((a) => a.workflow_code !== "B_SOCIAL" && !/^B\d+$/i.test(a.agent_code)),
+    [data?.agents]
+  );
 
   async function generateKey(agentId: string) {
     setRevealedSecret(null);
@@ -103,31 +93,8 @@ export default function AgentsPage() {
         <div>
           <h1 className="text-2xl font-semibold tracking-tight">Agents &amp; Credentials</h1>
           <p className="text-sm text-muted-foreground">
-            Manage A-Series (Muse) and B-Series (Gemini Social Media) agent identities, permissions, and credentials.
+            Manage A-Series agent identities, permissions, and credentials.
           </p>
-        </div>
-
-        <div className="inline-flex rounded-lg border bg-card p-1 text-xs">
-          {(
-            [
-              { key: "all", label: "All Agents" },
-              { key: "a_series", label: "A-Series (Website)" },
-              { key: "b_series", label: "B-Series (Social Media)" }
-            ] as const
-          ).map((tab) => (
-            <button
-              key={tab.key}
-              type="button"
-              onClick={() => setSeriesFilter(tab.key)}
-              className={`rounded-md px-3 py-1.5 font-medium transition-colors ${
-                seriesFilter === tab.key
-                  ? "bg-primary text-primary-foreground"
-                  : "text-muted-foreground hover:text-foreground"
-              }`}
-            >
-              {tab.label}
-            </button>
-          ))}
         </div>
       </div>
 
@@ -156,11 +123,6 @@ export default function AgentsPage() {
                       <Link href={`/agents/${agent.id}`} className="text-base font-semibold hover:underline">
                         {agent.name}
                       </Link>
-                      {typeof agent.assigned_social_count === "number" && agent.assigned_social_count > 0 && (
-                        <span className="rounded-full bg-muted px-2 py-0.5 text-[11px] font-medium text-foreground">
-                          {agent.assigned_social_count} assigned posts
-                        </span>
-                      )}
                     </div>
                     <p className="text-xs text-muted-foreground">
                       {agent.agent_code} • Provider: {agent.provider} • Workflow: {agent.workflow_code}

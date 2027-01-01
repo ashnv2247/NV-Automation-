@@ -11,7 +11,12 @@ import {
   removeCanonicalImage,
   updateCanonicalRecord
 } from "@/modules/canonical/canonical.service";
-import { CanonicalContentType, WorkflowStatus } from "@/modules/canonical/workflow";
+import {
+  CanonicalContentType,
+  isUnifiedWorkflowStatus,
+  UnifiedWorkflowStatus,
+  WorkflowStatus
+} from "@/modules/canonical/workflow";
 import { requirePermission } from "@/modules/permissions/permissions.service";
 
 export async function GET(request: Request) {
@@ -21,6 +26,10 @@ export async function GET(request: Request) {
     const url = new URL(request.url);
     const type = (url.searchParams.get("type") ?? "event") as CanonicalContentType;
     const status = (url.searchParams.get("status") || undefined) as WorkflowStatus | undefined;
+    const rawWorkflowStatus = url.searchParams.get("workflow_status") || undefined;
+    const workflow_status: UnifiedWorkflowStatus | undefined = isUnifiedWorkflowStatus(rawWorkflowStatus)
+      ? rawWorkflowStatus
+      : undefined;
     const pubParam = url.searchParams.get("is_published");
     const is_published = pubParam === "true" ? true : pubParam === "false" ? false : undefined;
     const category = url.searchParams.get("category") || undefined;
@@ -30,6 +39,7 @@ export async function GET(request: Request) {
 
     const data = await listCanonicalRecords(type, {
       status,
+      workflow_status,
       is_published,
       category,
       search,

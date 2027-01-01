@@ -9,6 +9,11 @@ import {
   XCircle
 } from "lucide-react";
 
+import {
+  isUnifiedWorkflowStatus,
+  WORKFLOW_STATES
+} from "@/modules/canonical/workflow-contract";
+
 const STATUS_CONFIG: Record<
   string,
   { label: string; className: string; icon: React.ComponentType<{ className?: string }> }
@@ -49,6 +54,18 @@ const STATUS_CONFIG: Record<
 };
 
 export function StatusBadge({ status }: { status: string }) {
+  if (isUnifiedWorkflowStatus(status)) {
+    const def = WORKFLOW_STATES[status];
+    return (
+      <span
+        title={def.description}
+        className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs font-medium whitespace-nowrap ${def.badgeClass}`}
+      >
+        <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${def.dotClass}`} aria-hidden="true" />
+        <span>{def.label}</span>
+      </span>
+    );
+  }
   const cfg = STATUS_CONFIG[status] ?? {
     label: status.replace(/_/g, " "),
     className: "bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300",

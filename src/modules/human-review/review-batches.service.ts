@@ -1,5 +1,7 @@
 import { getSupabaseAdmin } from "@/lib/database/supabase-server";
 import { AppError, NotFoundError } from "@/lib/errors";
+import { resolveWorkflowStatus, WORKFLOW_STATES } from "@/modules/canonical/workflow-contract";
+import { resolveDisplayMediaUrl, resolveEffectiveMediaUrl } from "@/modules/media/media-status";
 import {
   BatchType,
   HumanReviewItem,
@@ -21,22 +23,6 @@ const TABLES: Array<{ type: ReviewContentType; table: string }> = [
   { type: "magazine", table: "magazines" }
 ];
 
-function resolveDisplayImageUrl(url: string | null | undefined): string | null {
-  if (!url) return null;
-  const trimmed = url.trim();
-  if (!trimmed) return null;
-
-  const fileMatch = trimmed.match(/drive\.google\.com\/file\/d\/([a-zA-Z0-9_-]+)/);
-  if (fileMatch?.[1]) {
-    return `https://drive.google.com/thumbnail?id=${fileMatch[1]}&sz=w1200`;
-  }
-  const idMatch = trimmed.match(/drive\.google\.com\/(?:open|uc)\?[^#]*\bid=([a-zA-Z0-9_-]+)/);
-  if (idMatch?.[1]) {
-    return `https://drive.google.com/thumbnail?id=${idMatch[1]}&sz=w1200`;
-  }
-  return trimmed;
-}
-
 function normalizeRecord(
   type: ReviewContentType,
   row: Record<string, unknown>,
@@ -48,12 +34,12 @@ function normalizeRecord(
   const qa = extractQaSummary(prepStatus, prepVersion, prepDraft);
   const eligibility = evaluateRecordReadiness(type, row, decision);
 
-  const storedImage = resolveDisplayImageUrl(
-    (row.permanent_image_url as string | null) ??
-      (row.cover_image_url as string | null) ??
-      null
-  );
-  const fallbackImage = resolveDisplayImageUrl((row.image_url as string | null) ?? null) ?? storedImage ?? null;
+  const storedImage = resolveEffectiveMediaUrl({
+    image_url: (row.image_url as string | null) ?? null,
+    permanent_image_url: (row.permanent_image_url as string | null) ?? null,
+    cover_image_url: (row.cover_image_url as string | null) ?? null
+  });
+  const fallbackImage = resolveDisplayMediaUrl((row.image_url as string | null) ?? null) ?? storedImage ?? null;
 
   const title =
     type === "business"
@@ -68,6 +54,16 @@ function normalizeRecord(
         : type === "offer"
           ? [row.business_name, row.suburb].filter(Boolean).join(" • ") || null
           : `${row.month ?? ""} ${row.year ?? ""}`.trim() || null;
+
+  const wf = resolveWorkflowStatus({
+    workflow_status: row.workflow_status as string | null | undefined,
+    status: row.status as string | null | undefined,
+    preparation_status: prepStatus,
+    website_status: row.website_status as string | null | undefined,
+    is_published: Boolean(row.is_published),
+    last_publish_error: row.last_publish_error as string | null | undefined,
+    preparation_draft: prepDraft
+  });
 
   return {
     id: String(row.id),
@@ -88,6 +84,8 @@ function normalizeRecord(
     image_path: (row.image_path as string | null) ?? null,
     source_url: (row.source_url as string | null) ?? null,
     status: String(row.status ?? "pending"),
+    workflow_status: wf.workflow_status,
+    responsible_agent: WORKFLOW_STATES[wf.workflow_status].responsibleLabel,
     preparation_status: prepStatus,
     preparation_version: prepVersion,
     preparation_notes: (row.preparation_notes as string | null) ?? null,
@@ -148,14 +146,13 @@ export async function listReviewBatches(
 ): Promise<{ batches: ReviewBatchSummary[]; metrics: HumanReviewOverviewMetrics }> {
   const sb = getSupabaseAdmin();
 
-  const [batchesRes, decisionsRes, eventsRes, businessesRes, offersRes, magazinesRes, socialRes] = await Promise.all([
+  const [batchesRes, decisionsRes, eventsRes, businessesRes, offersRes, magazinesRes] = await Promise.all([
     sb.from("review_batches").select("*").order("created_at", { ascending: false }).limit(200),
     sb.from("review_decisions").select("*"),
     sb.from("events").select("id, batch_id, status, preparation_status, is_published, last_publish_error, permanent_image_url, image_url, published_at, title, suburb"),
     sb.from("businesses").select("id, batch_id, status, preparation_status, is_published, last_publish_error, permanent_image_url, image_url, published_at, business_name, suburb"),
     sb.from("offers").select("id, batch_id, status, preparation_status, is_published, last_publish_error, permanent_image_url, image_url, published_at, title, suburb"),
-    sb.from("magazines").select("id, batch_id, status, preparation_status, is_published, last_publish_error, cover_image_url, published_at, title, month, year"),
-    sb.from("social_media_posts").select("id, batch_id, status, preparation_status, media_urls, published_at, title, platform")
+    sb.from("magazines").select("id, batch_id, status, preparation_status, is_published, last_publish_error, cover_image_url, published_at, title, month, year")
   ]);
 
   if (batchesRes.error) throw new AppError("DB_ERROR", batchesRes.error.message, 500);
@@ -163,7 +160,6 @@ export async function listReviewBatches(
   if (businessesRes.error) throw new AppError("DB_ERROR", businessesRes.error.message, 500);
   if (offersRes.error) throw new AppError("DB_ERROR", offersRes.error.message, 500);
   if (magazinesRes.error) throw new AppError("DB_ERROR", magazinesRes.error.message, 500);
-  if (socialRes.error) throw new AppError("DB_ERROR", socialRes.error.message, 500);
 
   const decisionsMap = new Map<string, ReviewDecisionRecord>();
   for (const d of (decisionsRes.data ?? []) as ReviewDecisionRecord[]) {
@@ -174,15 +170,7 @@ export async function listReviewBatches(
     ...(eventsRes.data ?? []).map((row) => ({ type: "event" as const, row })),
     ...(businessesRes.data ?? []).map((row) => ({ type: "business" as const, row })),
     ...(offersRes.data ?? []).map((row) => ({ type: "offer" as const, row })),
-    ...(magazinesRes.data ?? []).map((row) => ({ type: "magazine" as const, row })),
-    ...(socialRes.data ?? []).map((row) => ({
-      type: "social_media" as const,
-      row: {
-        ...row,
-        is_published: row.status === "Published",
-        image_url: Array.isArray(row.media_urls) ? (row.media_urls[0] ?? null) : null
-      }
-    }))
+    ...(magazinesRes.data ?? []).map((row) => ({ type: "magazine" as const, row }))
   ];
 
   // Overview metrics across the platform
@@ -242,7 +230,6 @@ export async function listReviewBatches(
     let businesses = 0;
     let offers = 0;
     let magazines = 0;
-    let social_media = 0;
     let approved = 0;
     let rejected = 0;
     let revision_requested = 0;
@@ -256,13 +243,12 @@ export async function listReviewBatches(
       else if (type === "business") businesses += 1;
       else if (type === "offer") offers += 1;
       else if (type === "magazine") magazines += 1;
-      else if (type === "social_media") social_media += 1;
 
-      const img = resolveDisplayImageUrl(
-        (row.permanent_image_url as string | null) ??
-          (row.cover_image_url as string | null) ??
-          (row.image_url as string | null)
-      );
+      const img = resolveEffectiveMediaUrl({
+        image_url: (row.image_url as string | null) ?? null,
+        permanent_image_url: (row.permanent_image_url as string | null) ?? null,
+        cover_image_url: (row.cover_image_url as string | null) ?? null
+      });
       if (img && preview_images.length < 3) preview_images.push(img);
 
       if (row.is_published) published += 1;
@@ -311,7 +297,6 @@ export async function listReviewBatches(
         businesses,
         offers,
         magazines,
-        social_media,
         reviewed,
         approved,
         rejected,
@@ -455,7 +440,6 @@ export async function getReviewBatchDetail(batchId: string): Promise<{
         businesses,
         offers,
         magazines,
-        social_media: 0,
         reviewed,
         approved,
         rejected,
@@ -490,9 +474,7 @@ export async function createOrSyncReviewBatch(input: {
     input.name?.trim() ||
     (batchType === "magazine"
       ? `Magazine Edition — ${todayLabel}`
-      : batchType === "social_media"
-        ? `Social Media — ${todayLabel}`
-        : `Daily Content — ${todayLabel}`);
+      : `Daily Content — ${todayLabel}`);
 
   // Idempotent check: reuse existing active awaiting_review batch with same name & type
   const { data: existing } = await sb
@@ -523,39 +505,28 @@ export async function createOrSyncReviewBatch(input: {
 
   // Assign unbatched, unpublished, non-rejected records into this batch
   let assignedCount = 0;
-  if (batchType === "social_media") {
+  const targetTypes =
+    batchType === "magazine"
+      ? [{ type: "magazine", table: "magazines" }]
+      : [
+          { type: "event", table: "events" },
+          { type: "business", table: "businesses" },
+          { type: "offer", table: "offers" }
+        ];
+
+  const allowedPrepStatuses =
+    batchType === "magazine" ? ["prepared", "qa_passed", "ready"] : ["qa_passed", "ready"];
+
+  for (const t of targetTypes) {
     const { data: updated } = await sb
-      .from("social_media_posts")
-      .update({ batch_id: batch.id })
+      .from(t.table)
+      .update({ batch_id: batch.id, batch_name: batch.name })
       .is("batch_id", null)
-      .eq("preparation_status", "ready")
-      .eq("status", "Pending Review")
+      .eq("is_published", false)
+      .neq("status", "rejected")
+      .in("preparation_status", allowedPrepStatuses)
       .select("id");
-    assignedCount = (updated ?? []).length;
-  } else {
-    const targetTypes =
-      batchType === "magazine"
-        ? [{ type: "magazine", table: "magazines" }]
-        : [
-            { type: "event", table: "events" },
-            { type: "business", table: "businesses" },
-            { type: "offer", table: "offers" }
-          ];
-
-    const allowedPrepStatuses =
-      batchType === "magazine" ? ["prepared", "qa_passed", "ready"] : ["qa_passed", "ready"];
-
-    for (const t of targetTypes) {
-      const { data: updated } = await sb
-        .from(t.table)
-        .update({ batch_id: batch.id, batch_name: batch.name })
-        .is("batch_id", null)
-        .eq("is_published", false)
-        .neq("status", "rejected")
-        .in("preparation_status", allowedPrepStatuses)
-        .select("id");
-      assignedCount += (updated ?? []).length;
-    }
+    assignedCount += (updated ?? []).length;
   }
 
   return {

@@ -327,7 +327,11 @@ export function ContentInspectionPanel({
               }`}
             >
               <ShieldCheck className="h-3.5 w-3.5" />
-              <span>{item.eligibility.qa_passed ? "QA Passed" : `Prep: ${item.preparation_status}`}</span>
+              <span>
+                {item.eligibility.qa_passed
+                  ? "A6 — Quality Assurance Passed"
+                  : `Prep: ${item.preparation_status}`}
+              </span>
             </span>
 
             {item.decision && (
@@ -515,7 +519,7 @@ export function ContentInspectionPanel({
         {/* Tab: Content (Editable) */}
         {tab === "content" && (
           <form onSubmit={handleSaveEdits} className="space-y-4">
-            {item.content_type !== "magazine" && item.content_type !== "social_media" && (
+            {item.content_type !== "magazine" && (
               <ImageUploader
                 type={item.content_type}
                 recordId={item.id}
@@ -706,10 +710,10 @@ export function ContentInspectionPanel({
             <div className="flex items-center justify-between rounded-[10px] border border-[var(--hr-border)] bg-[var(--hr-warm)]/50 p-3.5">
               <div>
                 <p className="font-semibold text-[var(--hr-ink)]">
-                  QA Status: {item.qa.status.replaceAll("_", " ")}
+                  A6 — Quality Assurance: {item.qa.status.replaceAll("_", " ")}
                 </p>
                 <p className="mt-0.5 text-[var(--hr-muted)]">
-                  {item.qa.agent_id ? `Verified by ${item.qa.agent_id}` : "Independent QA agent not recorded"}
+                  {item.qa.agent_id ? `Verified by ${item.qa.agent_id}` : "Independent A6 QA record not attached"}
                   {item.qa.checked_at ? ` · ${formatAuFull(item.qa.checked_at)}` : ""}
                 </p>
               </div>

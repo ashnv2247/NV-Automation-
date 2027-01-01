@@ -19,9 +19,9 @@ import {
   X,
   XCircle
 } from "lucide-react";
+import { useWorkflowRealtime } from "@/hooks/use-workflow-realtime";
 import { ContentCard } from "./content-card";
 import { ContentInspectionPanel } from "./inspection-panel";
-import { SocialMediaReviewView } from "./social-media-view";
 import {
   BatchCompletionSummary,
   PublishConfirmationDialog,
@@ -72,6 +72,11 @@ export function BatchWorkspace({ batchId }: { batchId: string }) {
   const router = useRouter();
   const searchParams = useSearchParams();
   const queryClient = useQueryClient();
+  const realtimeKeys = useMemo(
+    () => [["human-review-batch", batchId], ["human-review-batches"], ["workflow-summary"]],
+    [batchId]
+  );
+  useWorkflowRealtime(realtimeKeys, 30_000);
   const searchInputRef = useRef<HTMLInputElement>(null);
 
   const [categoryTab, setCategoryTab] = useState<string>(searchParams.get("category") || "all");
@@ -365,7 +370,7 @@ export function BatchWorkspace({ batchId }: { batchId: string }) {
     );
   }
 
-  const categoryTabs: Array<{ key: "all" | ReviewContentType | "social_media"; label: string; count?: number }> = [
+  const categoryTabs: Array<{ key: "all" | ReviewContentType; label: string; count?: number }> = [
     { key: "all", label: "All", count: batch.counts.total },
     ...(batch.counts.events > 0 ? [{ key: "event" as const, label: "Events", count: batch.counts.events }] : []),
     ...(batch.counts.businesses > 0
@@ -374,8 +379,7 @@ export function BatchWorkspace({ batchId }: { batchId: string }) {
     ...(batch.counts.offers > 0 ? [{ key: "offer" as const, label: "Offers", count: batch.counts.offers }] : []),
     ...(batch.counts.magazines > 0
       ? [{ key: "magazine" as const, label: "Magazines", count: batch.counts.magazines }]
-      : []),
-    { key: "social_media", label: "Social Media" }
+      : [])
   ];
 
   const totalSafe = Math.max(1, batch.counts.total);
@@ -517,7 +521,6 @@ export function BatchWorkspace({ batchId }: { batchId: string }) {
                 ))}
               </div>
 
-              {categoryTab !== "social_media" && (
               <div className="flex flex-wrap items-center gap-2">
                 <div className="relative min-w-[200px]">
                   <Search className="pointer-events-none absolute left-2.5 top-2.5 h-3.5 w-3.5 text-[var(--hr-muted)]" />
@@ -617,15 +620,10 @@ export function BatchWorkspace({ batchId }: { batchId: string }) {
                   </button>
                 </div>
               </div>
-              )}
             </div>
 
-            {/* Content Cards Grid, List, or Social Media */}
-            {categoryTab === "social_media" ? (
-              <div className="pb-20">
-                <SocialMediaReviewView batchId={batchId} humanReviewOnly />
-              </div>
-            ) : filteredItems.length === 0 ? (
+            {/* Content Cards Grid or List */}
+            {filteredItems.length === 0 ? (
               <div className="rounded-[12px] border border-[var(--hr-border)] bg-card p-10 text-center">
                 <p className="text-sm font-medium">No content matches your filters.</p>
                 <button

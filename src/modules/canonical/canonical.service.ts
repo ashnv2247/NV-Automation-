@@ -5,9 +5,13 @@ import { AppError, ConflictError, NotFoundError, ValidationError } from "@/lib/e
 import { slugify, validateExternalHttpUrl } from "@/lib/security/url";
 import { writeAuditLog } from "@/modules/audit/audit.service";
 import { uploadPermanentImage } from "@/modules/media/cloudinary.service";
+import { resolveEffectiveMediaUrl } from "@/modules/media/media-status";
 import {
   CanonicalContentType,
   isValidTransition,
+  resolveWorkflowStatus,
+  UnifiedWorkflowStatus,
+  WORKFLOW_STATES,
   WorkflowStatus
 } from "./workflow";
 
@@ -155,9 +159,17 @@ const STORAGE_BUCKET = "ops-media";
 
 async function attachSignedUrls<
   T extends {
+    image_url?: string | null;
     image_path: string | null;
     permanent_image_url?: string | null;
     stored_image_url?: string | null;
+    workflow_status?: string | null;
+    status?: string | null;
+    preparation_status?: string | null;
+    website_status?: string | null;
+    is_published?: boolean | null;
+    last_publish_error?: string | null;
+    preparation_draft?: Record<string, unknown> | null;
   }
 >(rows: T[]): Promise<T[]> {
   const needSigned = rows.filter((r) => !r.permanent_image_url && Boolean(r.image_path));
@@ -173,14 +185,34 @@ async function attachSignedUrls<
     }
   }
 
-  return rows.map((r) => ({
-    ...r,
-    stored_image_url: r.permanent_image_url ?? (r.image_path ? urlMap.get(r.image_path) ?? null : null)
-  }));
+  return rows.map((r) => {
+    const wf = resolveWorkflowStatus({
+      workflow_status: r.workflow_status,
+      status: r.status,
+      preparation_status: r.preparation_status,
+      website_status: r.website_status,
+      is_published: r.is_published,
+      last_publish_error: r.last_publish_error,
+      preparation_draft: r.preparation_draft
+    });
+    return {
+      ...r,
+      workflow_status: wf.workflow_status,
+      workflow_source: wf.source,
+      workflow_ambiguous: wf.is_ambiguous,
+      responsible_agent: WORKFLOW_STATES[wf.workflow_status].responsibleLabel,
+      stored_image_url: resolveEffectiveMediaUrl({
+        image_url: r.image_url,
+        permanent_image_url: r.permanent_image_url,
+        signed_image_url: r.image_path ? urlMap.get(r.image_path) ?? null : null
+      })
+    };
+  });
 }
 
 export interface ListCanonicalFilter {
   status?: WorkflowStatus;
+  workflow_status?: UnifiedWorkflowStatus;
   is_published?: boolean;
   category?: string;
   search?: string;
@@ -219,9 +251,27 @@ export async function listCanonicalRecords(type: CanonicalContentType, filter: L
     }
   }
 
-  query = query
-    .order("updated_at", { ascending: false })
-    .range((page - 1) * pageSize, page * pageSize - 1);
+  query = query.order("updated_at", { ascending: false });
+
+  if (filter.workflow_status) {
+    // Filter safely in-memory via compatibility resolver so it works both before
+    // and after Gemini adds the `workflow_status` column to live Supabase.
+    const { data, error } = await query.limit(1000);
+    if (error) throw new AppError("DB_QUERY_ERROR", error.message, 500);
+    const enrichedAll = await attachSignedUrls((data ?? []) as CanonicalRow[]);
+    const matched = enrichedAll.filter(
+      (r) => (r as unknown as Record<string, unknown>).workflow_status === filter.workflow_status
+    );
+    const start = (page - 1) * pageSize;
+    return {
+      items: matched.slice(start, start + pageSize),
+      total: matched.length,
+      page,
+      pageSize
+    };
+  }
+
+  query = query.range((page - 1) * pageSize, page * pageSize - 1);
 
   const { data, error, count } = await query;
   if (error) throw new AppError("DB_QUERY_ERROR", error.message, 500);
@@ -254,6 +304,7 @@ export async function createCanonicalRecord(
 
   if (input.source_url) validateExternalHttpUrl(String(input.source_url), "source_url");
   if (input.image_url) validateExternalHttpUrl(String(input.image_url), "image_url");
+  if (input.permanent_image_url) validateExternalHttpUrl(String(input.permanent_image_url), "permanent_image_url");
 
   if (type === "event") {
     const title = String(input.title ?? "").trim();
@@ -289,6 +340,14 @@ export async function createCanonicalRecord(
       tags: Array.isArray(input.tags) ? input.tags.map(String) : [],
       source_url: input.source_url ? String(input.source_url) : null,
       image_url: input.image_url ? String(input.image_url) : null,
+      ...(input.permanent_image_url
+        ? {
+            permanent_image_url: String(input.permanent_image_url),
+            image_storage_provider: String(input.permanent_image_url).includes("res.cloudinary.com")
+              ? "cloudinary"
+              : null
+          }
+        : {}),
       status: "pending",
       created_by: actorLabel,
       updated_by: actorLabel
@@ -320,6 +379,14 @@ export async function createCanonicalRecord(
       tags: Array.isArray(input.tags) ? input.tags.map(String) : [],
       source_url: input.source_url ? String(input.source_url) : null,
       image_url: input.image_url ? String(input.image_url) : null,
+      ...(input.permanent_image_url
+        ? {
+            permanent_image_url: String(input.permanent_image_url),
+            image_storage_provider: String(input.permanent_image_url).includes("res.cloudinary.com")
+              ? "cloudinary"
+              : null
+          }
+        : {}),
       status: "pending",
       created_by: actorLabel,
       updated_by: actorLabel
@@ -365,7 +432,7 @@ export async function createCanonicalRecord(
 const MATERIAL_QA_FIELDS = new Set([
   "title", "business_name", "description", "category", "business_category",
   "starts_at", "ends_at", "venue", "address", "suburb", "ticket_url",
-  "is_free", "ticket_price", "source_url", "image_url", "image_path",
+  "is_free", "ticket_price", "source_url", "image_url", "permanent_image_url", "image_path",
   "phone", "email", "website_url", "operating_hours"
 ]);
 
@@ -386,19 +453,21 @@ export async function updateCanonicalRecord(
     "title", "description", "category", "event_type", "event_date", "start_time", "end_time",
     "starts_at", "ends_at", "timezone", "venue", "address", "suburb", "organizer",
     "contact_information", "ticket_url", "is_free", "ticket_price", "booking_info",
-    "tags", "source_url", "image_url", "image_path", "review_notes"
+    "tags", "source_url", "image_url", "permanent_image_url", "image_path", "image_public_id",
+    "image_storage_provider", "review_notes"
   ]);
   const allowedBizFields = new Set([
     "business_name", "description", "business_category", "subcategory", "address", "suburb",
     "phone", "email", "website_url", "operating_hours", "contact_name",
     "facebook_url", "instagram_url", "linkedin_url", "tags", "source_url", "image_url",
-    "image_path", "review_notes"
+    "permanent_image_url", "image_path", "image_public_id", "image_storage_provider", "review_notes"
   ]);
 
   const allowedOfferFields = new Set([
     "title", "short_description", "description", "category", "business_id", "business_name",
     "discount_info", "offer_terms", "starts_at", "expires_at", "redemption_instructions",
-    "suburb", "tags", "source_url", "image_url", "image_path", "review_notes"
+    "suburb", "tags", "source_url", "image_url", "permanent_image_url", "image_path",
+    "image_public_id", "image_storage_provider", "review_notes"
   ]);
 
   const allowed =
@@ -409,7 +478,12 @@ export async function updateCanonicalRecord(
   for (const [key, val] of Object.entries(patch)) {
     if (!allowed.has(key)) continue;
     const nextVal =
-      (key === "source_url" || key === "image_url" || key === "website_url" || key === "ticket_url") && val
+      (key === "source_url" ||
+        key === "image_url" ||
+        key === "permanent_image_url" ||
+        key === "website_url" ||
+        key === "ticket_url") &&
+      val
         ? validateExternalHttpUrl(String(val), key)
         : val;
     updateData[key] = nextVal;
@@ -633,6 +707,56 @@ const NV_BIZ_CAT_MAP: Record<string, string> = {
   "fitness-recreation": "wellness"
 };
 
+/**
+ * Reconciles a potentially ambiguous/failed publishing attempt against the live
+ * Neighbourhood Voice website by slug BEFORE retrying, preventing duplicates.
+ */
+export async function reconcileExistingNvPublication(
+  type: CanonicalContentType,
+  id: string,
+  actorLabel: string
+): Promise<CanonicalRow | null> {
+  const nvUrl = process.env.NV_SUPABASE_URL;
+  const nvKey = process.env.NV_SUPABASE_SERVICE_ROLE_KEY;
+  if (!nvUrl || !nvKey) return null;
+
+  const record = await getCanonicalRecord(type, id);
+  const nv = createClient(nvUrl, nvKey, { auth: { persistSession: false, autoRefreshToken: false } });
+  const nvTable = type === "event" ? "events" : type === "business" ? "businesses" : "deals";
+  const { data: existing } = await nv
+    .from(nvTable)
+    .select("id, slug, status, published_at")
+    .eq("slug", record.slug)
+    .maybeSingle();
+
+  if (!existing || existing.status !== "published") return null;
+
+  const publishedUrl =
+    type === "event"
+      ? `https://www.neighbourhoodvoice.com.au/events/${existing.slug}`
+      : type === "business"
+        ? `https://www.neighbourhoodvoice.com.au/services/directory/${existing.slug}`
+        : `https://www.neighbourhoodvoice.com.au/deals/${existing.slug}`;
+
+  const sb = getSupabaseAdmin();
+  const { data: updated, error } = await sb
+    .from(tableName(type))
+    .update({
+      status: "approved",
+      is_published: true,
+      published_url: publishedUrl,
+      published_at: existing.published_at ?? new Date().toISOString(),
+      external_record_id: existing.id,
+      last_publish_error: null,
+      updated_by: actorLabel
+    })
+    .eq("id", id)
+    .select("*")
+    .single();
+  if (error) throw new AppError("DB_UPDATE_ERROR", error.message, 500);
+  return (await attachSignedUrls([updated as CanonicalRow]))[0]!;
+}
+
 export async function publishCanonicalRecordToNV(
   type: CanonicalContentType,
   id: string,
@@ -655,7 +779,11 @@ export async function publishCanonicalRecordToNV(
   const nv = createClient(nvUrl, nvKey, { auth: { persistSession: false, autoRefreshToken: false } });
   const sb = getSupabaseAdmin();
   const nowIso = new Date().toISOString();
-  const effectiveImageUrl = record.stored_image_url ?? record.image_url ?? null;
+  const effectiveImageUrl = resolveEffectiveMediaUrl({
+    image_url: record.image_url,
+    permanent_image_url: record.permanent_image_url,
+    signed_image_url: record.stored_image_url
+  });
 
   try {
     if (type === "event") {
@@ -794,7 +922,10 @@ export async function publishCanonicalRecordToNV(
               website_url: platBiz?.website_url ?? offer.source_url ?? null,
               address_line_1: platBiz?.address ?? null,
               description: platBiz?.description ?? null,
-              cover_image_url: platBiz?.permanent_image_url ?? platBiz?.image_url ?? null,
+              cover_image_url: resolveEffectiveMediaUrl({
+                image_url: platBiz?.image_url,
+                permanent_image_url: platBiz?.permanent_image_url
+              }),
               tags: platBiz?.tags ?? [],
               members_only: false,
               status: "published"

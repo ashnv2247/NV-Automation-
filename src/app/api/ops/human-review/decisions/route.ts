@@ -9,7 +9,7 @@ const decisionSchema = z.object({
   items: z
     .array(
       z.object({
-        content_type: z.enum(["event", "business", "offer", "magazine", "social_media"]),
+        content_type: z.enum(["event", "business", "offer", "magazine"]),
         record_id: z.string().uuid()
       })
     )

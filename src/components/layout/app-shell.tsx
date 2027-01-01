@@ -5,7 +5,6 @@ import { usePathname, useRouter } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
 import { HiveLogo } from "@/components/brand/hive-logo";
 import {
-  Activity,
   BookOpen,
   Bot,
   Building2,
@@ -21,7 +20,6 @@ import {
   Moon,
   PanelLeftClose,
   PanelLeftOpen,
-  Share2,
   Sun,
   Tag,
   UserRoundSearch,
@@ -39,7 +37,6 @@ const mainLinks = [
   { href: "/businesses", label: "Businesses", icon: Building2 },
   { href: "/magazines", label: "Magazines", icon: BookOpen },
   { href: "/offers", label: "Offers", icon: Tag },
-  { href: "/social-media", label: "Social Media", icon: Share2 },
   { href: "/leads", label: "Leads", icon: UserRoundSearch },
   { href: "/contacts", label: "Contacts", icon: ContactRound },
   { href: "/outreach/segments", label: "Segments", icon: Users },
@@ -59,7 +56,7 @@ const utilityLinks = [
 const topLinks = [
   { href: "/dashboard", label: "Overview", match: (path: string) => path === "/dashboard" },
   { href: "/human-review", label: "Human Review", match: (path: string) => path.startsWith("/human-review") },
-  { href: "/events", label: "Content", match: (path: string) => ["/events", "/businesses", "/magazines", "/offers", "/social-media"].some((p) => path.startsWith(p)) },
+  { href: "/events", label: "Content", match: (path: string) => ["/events", "/businesses", "/magazines", "/offers"].some((p) => path.startsWith(p)) },
   { href: "/leads", label: "Outreach", match: (path: string) => ["/leads", "/contacts", "/outreach"].some((p) => path.startsWith(p)) },
   { href: "/agents", label: "Agents", match: (path: string) => ["/agents", "/agent-guide", "/settings"].some((p) => path.startsWith(p)) }
 ];
@@ -141,7 +138,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   }: {
     href: string;
     label: string;
-    icon: typeof Activity;
+    icon: typeof BookOpen;
   }) {
     const active = pathname === href || pathname.startsWith(`${href}/`);
     if (!sidebarExpanded) {
@@ -261,14 +258,6 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         </nav>
 
         <div className="flex items-center gap-2">
-          <Link
-            href="/activity"
-            title="Activity"
-            aria-label="Activity"
-            className="grid h-9 w-9 place-items-center rounded-full border bg-card text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
-          >
-            <Activity className="h-4 w-4" />
-          </Link>
           <button
             type="button"
             onClick={toggle}
@@ -315,12 +304,12 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               sidebarExpanded ? "gap-0.5" : "items-center gap-1.5"
             }`}
           >
-            {mainLinks.slice(0, 6).map((link) => (
+            {mainLinks.slice(0, 5).map((link) => (
               <SidebarLink key={link.href} {...link} />
             ))}
 
             <GroupLabel>Outreach</GroupLabel>
-            {mainLinks.slice(6).map((link) => (
+            {mainLinks.slice(5).map((link) => (
               <SidebarLink key={link.href} {...link} />
             ))}
 

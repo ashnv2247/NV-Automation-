@@ -53,13 +53,14 @@ Connection:
 Onboarding steps (run these first):
 1. Fetch your full operating manual from: GET ${origin}/api/v1/agents/me/docs
 2. Verify your live permissions via: GET ${origin}/api/v1/agents/me/onboarding
-3. Inspect approved records awaiting Stage 2 preparation via: GET ${origin}/api/v1/stage2
+3. Inspect canonical records via: GET ${origin}/api/v1/canonical?type=event
 4. Summarize your connection status, assigned role, and available records before making any changes.
 
 Rules:
-- Follow all workflow, validation, Cloudinary image storage, and security rules in AGENT.md.
+- Upload media directly via Cloudinary MCP and save the verified HTTPS secure URL onto the existing Supabase record (\`permanent_image_url\` / \`image_url\`).
+- Follow all workflow, validation, and security rules in AGENT.md.
 - Never fabricate factual event, business, or offer details.
-- Never publish automatically during Stage 2.`;
+- Never publish automatically without independent QA and human approval.`;
 
   const samplePrompts = [
     "Connect to Neighbourhood Voice, read AGENT.md, verify your permissions, and tell me what records are waiting.",
@@ -184,37 +185,22 @@ curl -X PATCH -H "Authorization: Bearer <AGENT_API_KEY>" -H "Content-Type: appli
           <div>
             <h2 className="text-base font-semibold flex items-center gap-2">
               <Layers className="h-4 w-4 text-amber-600" />
-              <span>Stage 2 — Assess Readiness, Edit Drafts, Upload Cloudinary Images &amp; Commit</span>
+              <span>Stage 2 — Upload Media via Cloudinary MCP &amp; Update Record Directly</span>
             </h2>
             <p className="text-xs text-muted-foreground">
-              Agents work on versioned drafts (preserving original data), upload permanent Cloudinary images, and commit ready records without auto-publishing.
+              AI agents upload images directly through the Cloudinary MCP connector, then write the returned verified HTTPS <code>secure_url</code> straight into the existing Supabase record. No intermediate storage upload, queue, or trigger is required.
             </p>
           </div>
         </div>
         <CopyBlock
-          title="Stage 2 Preparation API (/api/v1/stage2 & /api/v1/stage2/assets)"
-          code={`# 1. List approved records with deterministic readiness checks
-curl -H "Authorization: Bearer <AGENT_API_KEY>" \\
-  "${origin}/api/v1/stage2?type=event"
+          title="Direct Cloudinary MCP → Canonical Record Update (/api/v1/canonical)"
+          code={`# 1. Upload image directly using your connected Cloudinary MCP connector
+#    -> Verify the returned HTTPS secure_url starts with https://res.cloudinary.com/
 
-# 2. Check batch-level preparation progress
-curl -H "Authorization: Bearer <AGENT_API_KEY>" \\
-  "${origin}/api/v1/stage2?mode=batches"
-
-# 3. Update draft copy (with optimistic concurrency expected_version)
-curl -X POST -H "Authorization: Bearer <AGENT_API_KEY>" -H "Content-Type: application/json" \\
-  -d '{"action":"update_draft","type":"event","id":"<RECORD_UUID>","expected_version":0,"draft":{"description":"Complete verified description."}}' \\
-  ${origin}/api/v1/stage2
-
-# 4. Upload permanent image to Cloudinary (multipart file OR external image_url)
-curl -X POST -H "Authorization: Bearer <AGENT_API_KEY>" -H "Content-Type: application/json" \\
-  -d '{"type":"event","id":"<RECORD_UUID>","image_url":"https://example.com/poster.jpg","purpose":"cover"}' \\
-  ${origin}/api/v1/stage2/assets
-
-# 5. Commit final content & mark Website ready (never triggers auto-publish)
-curl -X POST -H "Authorization: Bearer <AGENT_API_KEY>" -H "Content-Type: application/json" \\
-  -d '{"action":"commit","type":"event","id":"<RECORD_UUID>","channels":{"website":"ready"}}' \\
-  ${origin}/api/v1/stage2`}
+# 2. Save the verified Cloudinary URL directly onto the existing record
+curl -X PATCH -H "Authorization: Bearer <AGENT_API_KEY>" -H "Content-Type: application/json" \\
+  -d '{"action":"update","type":"event","id":"<RECORD_UUID>","patch":{"permanent_image_url":"https://res.cloudinary.com/<cloud>/image/upload/...","image_url":"https://res.cloudinary.com/<cloud>/image/upload/...","image_public_id":"<public_id>","image_storage_provider":"cloudinary"}}' \\
+  ${origin}/api/v1/canonical`}
         />
       </section>
 

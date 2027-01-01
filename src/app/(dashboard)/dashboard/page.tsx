@@ -1,127 +1,424 @@
 "use client";
 
 import Link from "next/link";
-import { useMemo, useState } from "react";
+import { useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { ColDef } from "ag-grid-community";
-import { ArrowRight, ArrowUpRight, Building2, CalendarDays, ContactRound, Megaphone, RefreshCw, Search, Send, Tag, UserRoundSearch } from "lucide-react";
-import { OpsGrid } from "@/components/ui/ops-grid";
-import { StatusBadge } from "@/components/ui/status-badge";
+import {
+  AlertCircle,
+  ArrowRight,
+  ArrowUpRight,
+  Building2,
+  CalendarDays,
+  ContactRound,
+  Megaphone,
+  Radio,
+  RefreshCw,
+  Send,
+  Tag,
+  UserRoundSearch,
+  XCircle
+} from "lucide-react";
+import { WorkflowStatusBadge } from "@/components/ui/workflow-status-badge";
+import { useWorkflowRealtime } from "@/hooks/use-workflow-realtime";
+import {
+  CanonicalContentType,
+  UnifiedWorkflowStatus,
+  WORKFLOW_STATES
+} from "@/modules/canonical/workflow-contract";
 
-type RecentRecord = { id: string; title: string; type: string; status: string; updated_at: string; href: string };
-type Overview = { operator: { name: string; role: string }; counts: Record<string, number>; recent: RecentRecord[] };
+interface TypeCounts {
+  total: number;
+  event: number;
+  business: number;
+  offer: number;
+}
 
-const contentTypes = [
-  { key: "events", label: "Events", href: "/events", icon: CalendarDays, color: "bg-primary", dot: "bg-primary" },
-  { key: "businesses", label: "Businesses", href: "/businesses", icon: Building2, color: "bg-sky-500", dot: "bg-sky-500" },
-  { key: "offers", label: "Offers", href: "/offers", icon: Tag, color: "bg-emerald-500", dot: "bg-emerald-500" }
-] as const;
+interface WorkflowSummaryPayload {
+  operator: { name: string; role: string };
+  schema_mode: "workflow_status" | "compatibility_adapter";
+  ambiguous_count: number;
+  total_records: number;
+  by_type: Record<CanonicalContentType, number>;
+  groups: Array<{
+    key: string;
+    label: string;
+    description: string;
+    totals: TypeCounts;
+    states: Array<{
+      value: UnifiedWorkflowStatus;
+      label: string;
+      responsible_agent: string;
+      counts: TypeCounts;
+    }>;
+  }>;
+  rejected_records: Array<{
+    id: string;
+    type: CanonicalContentType;
+    title: string;
+    suburb: string | null;
+    reason: string | null;
+    updated_at: string;
+    href: string;
+  }>;
+  failed_publishes: Array<{
+    id: string;
+    type: CanonicalContentType;
+    title: string;
+    suburb: string | null;
+    error: string;
+    updated_at: string;
+    href: string;
+  }>;
+  recent_content: Array<{
+    id: string;
+    type: CanonicalContentType;
+    title: string;
+    suburb: string | null;
+    workflow_status: UnifiedWorkflowStatus;
+    responsible_agent: string;
+    updated_at: string;
+    href: string;
+  }>;
+  outreach_counts: {
+    leads: number;
+    contacts: number;
+    campaigns: number;
+    ready_campaigns: number;
+  };
+}
 
-type MetricTone = "coral" | "sky" | "violet" | "emerald";
-
-const METRIC_TONE_CLASSES: Record<MetricTone, { card: string; label: string; iconWrap: string; arrow: string }> = {
-  coral: {
-    card: "border-primary bg-gradient-to-br from-[#F1663A] to-[#EA580C] text-white shadow-md shadow-orange-500/15",
-    label: "text-white/90",
-    iconWrap: "bg-white/20 text-white",
-    arrow: "text-white/85"
-  },
-  sky: {
-    card: "border-sky-200/80 bg-sky-50/75 text-foreground hover:border-sky-300 dark:border-sky-800/50 dark:bg-sky-950/30",
-    label: "text-sky-900/75 dark:text-sky-200/80",
-    iconWrap: "bg-sky-500/15 text-sky-600 dark:text-sky-300",
-    arrow: "text-sky-600 dark:text-sky-300"
-  },
-  violet: {
-    card: "border-violet-200/80 bg-violet-50/75 text-foreground hover:border-violet-300 dark:border-violet-800/50 dark:bg-violet-950/30",
-    label: "text-violet-900/75 dark:text-violet-200/80",
-    iconWrap: "bg-violet-500/15 text-violet-600 dark:text-violet-300",
-    arrow: "text-violet-600 dark:text-violet-300"
-  },
-  emerald: {
-    card: "border-emerald-200/80 bg-emerald-50/75 text-foreground hover:border-emerald-300 dark:border-emerald-800/50 dark:bg-emerald-950/30",
-    label: "text-emerald-900/75 dark:text-emerald-200/80",
-    iconWrap: "bg-emerald-500/15 text-emerald-600 dark:text-emerald-300",
-    arrow: "text-emerald-600 dark:text-emerald-300"
-  }
-};
-
-function MetricCard({ label, value, href, icon: Icon, tone = "sky" }: { label: string; value: number; href: string; icon: typeof Megaphone; tone?: MetricTone }) {
-  const t = METRIC_TONE_CLASSES[tone];
-  return <Link href={href} className={`group flex min-h-36 flex-col justify-between rounded-[20px] border p-5 transition-transform hover:-translate-y-0.5 focus-visible:ring-2 ${t.card}`}>
-    <div className="flex items-center justify-between gap-3"><span className={`text-sm font-medium ${t.label}`}>{label}</span><span className={`grid h-9 w-9 place-items-center rounded-full ${t.iconWrap}`}><Icon className="h-[18px] w-[18px]" /></span></div>
-    <div className="flex items-end justify-between"><strong className="text-[34px] font-semibold leading-none tracking-tight tabular-nums">{value.toLocaleString("en-AU")}</strong><ArrowUpRight className={`h-4 w-4 transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5 ${t.arrow}`} /></div>
-  </Link>;
+function formatDateAu(iso: string): string {
+  const dt = new Date(iso);
+  if (Number.isNaN(dt.getTime())) return "—";
+  return dt.toLocaleDateString("en-AU", { day: "numeric", month: "short", year: "numeric" });
 }
 
 export default function DashboardPage() {
-  const [search, setSearch] = useState("");
-  const { data, isLoading, error, refetch, isFetching } = useQuery<Overview>({
-    queryKey: ["ops-dashboard"],
+  const queryKeys = useMemo(() => [["workflow-summary"]], []);
+  const syncState = useWorkflowRealtime(queryKeys, 30_000);
+
+  const { data, isLoading, error, refetch, isFetching } = useQuery<WorkflowSummaryPayload>({
+    queryKey: ["workflow-summary"],
     queryFn: async () => {
-      const response = await fetch("/api/ops/dashboard", { cache: "no-store" });
-      const body = await response.json();
-      if (!body.success) throw new Error(body.error?.message ?? "Unable to load overview.");
-      return body.data;
+      const res = await fetch("/api/ops/workflow/summary", { cache: "no-store" });
+      const json = await res.json();
+      if (!res.ok || !json.success) {
+        throw new Error(json.error?.message ?? "Unable to load workflow overview.");
+      }
+      return json.data;
     }
   });
-  const counts = data?.counts ?? {};
-  const contentTotal = (counts.events ?? 0) + (counts.businesses ?? 0) + (counts.offers ?? 0);
+
   const firstName = data?.operator.name.split(" ")[0] ?? "there";
-  const mobileRecent = (data?.recent ?? []).filter(row => `${row.title} ${row.type} ${row.status}`.toLowerCase().includes(search.toLowerCase()));
-  const columns = useMemo<ColDef<RecentRecord>[]>(() => [
-    { headerName: "Record", field: "title", minWidth: 210, flex: 2,
-      cellRenderer: (p: { data?: RecentRecord }) => p.data ? <Link href={p.data.href} className="font-medium text-foreground hover:text-primary hover:underline">{p.data.title}</Link> : null },
-    { headerName: "Type", field: "type", minWidth: 125, flex: 0.8,
-      cellRenderer: (p: { data?: RecentRecord }) => {
-        if (!p.data) return null;
-        const t = p.data.type.toLowerCase();
-        const badge =
-          t.includes("event")
-            ? "bg-sky-50 text-sky-700 border-sky-200 dark:bg-sky-950/60 dark:text-sky-300 dark:border-sky-800/60"
-            : t.includes("business")
-              ? "bg-violet-50 text-violet-700 border-violet-200 dark:bg-violet-950/60 dark:text-violet-300 dark:border-violet-800/60"
-              : t.includes("offer")
-                ? "bg-emerald-50 text-emerald-700 border-emerald-200 dark:bg-emerald-950/60 dark:text-emerald-300 dark:border-emerald-800/60"
-                : "bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-950/60 dark:text-amber-300 dark:border-amber-800/60";
-        return <span className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-[11px] font-medium capitalize ${badge}`}>{p.data.type}</span>;
-      }
-    },
-    { headerName: "Status", field: "status", minWidth: 165, flex: 1,
-      cellRenderer: (p: { data?: RecentRecord }) => p.data ? <StatusBadge status={p.data.status} /> : null },
-    { headerName: "Updated", field: "updated_at", minWidth: 160, flex: 1,
-      valueFormatter: p => p.value ? new Date(String(p.value)).toLocaleDateString("en-AU", { day: "numeric", month: "short", year: "numeric" }) : "" }
-  ], []);
 
-  return <div className="space-y-5 lg:space-y-6">
-    <header className="flex flex-wrap items-start justify-between gap-4 pb-1">
-      <div><p className="text-xs font-semibold uppercase tracking-[0.18em] text-primary">Operations overview</p><h1 className="mt-2 text-3xl font-semibold tracking-[-0.045em] text-foreground sm:text-[38px]">Welcome back, {firstName}</h1><p className="mt-2 text-sm text-muted-foreground sm:text-[15px]">Keep your community content and outreach moving from one place.</p></div>
-      <button type="button" onClick={() => refetch()} disabled={isFetching} className="inline-flex items-center gap-2 rounded-full border bg-card px-4 py-2.5 text-sm font-medium text-foreground shadow-sm hover:bg-muted disabled:opacity-60"><RefreshCw className={`h-4 w-4 ${isFetching ? "animate-spin" : ""}`} /> Refresh</button>
-    </header>
+  return (
+    <div className="space-y-6 pb-6">
+      {/* Header */}
+      <header className="flex flex-wrap items-start justify-between gap-4">
+        <div>
+          <div className="flex flex-wrap items-center gap-2">
+            <p className="text-xs font-semibold uppercase tracking-[0.18em] text-primary">
+              A-Series Operations Overview
+            </p>
+            <span
+              title={
+                syncState === "live"
+                  ? "Connected to Supabase Realtime"
+                  : "Polling every 30s (Realtime fallback)"
+              }
+              className={`inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-[11px] font-medium ${
+                syncState === "live"
+                  ? "border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-800/60 dark:bg-emerald-950/50 dark:text-emerald-300"
+                  : "border-border bg-muted/60 text-muted-foreground"
+              }`}
+            >
+              <Radio className={`h-3 w-3 ${syncState === "live" ? "animate-pulse" : ""}`} />
+              <span>{syncState === "live" ? "Live" : "Auto-refresh"}</span>
+            </span>
+          </div>
+          <h1 className="mt-2 text-3xl font-semibold tracking-[-0.04em] text-foreground sm:text-[36px]">
+            Welcome back, {firstName}
+          </h1>
+          <p className="mt-1.5 text-sm text-muted-foreground">
+            Unified workflow status across Events, Businesses, and Offers — from A1–A3 research to website publishing.
+          </p>
+        </div>
 
-    {error && <div role="alert" className="rounded-2xl border border-red-200 bg-red-50 p-4 text-sm text-red-800">{error.message}</div>}
-    <div className="grid gap-4 xl:grid-cols-[1.05fr_1fr]">
-      <section className="flex min-h-[306px] flex-col justify-between rounded-[22px] border bg-card p-6 shadow-sm shadow-black/5 sm:p-7">
-        <div><div className="mb-7 inline-flex items-center gap-2 rounded-full bg-brandSoft px-3 py-1.5 text-xs font-semibold text-brandSoft-foreground dark:bg-orange-950/40 dark:text-orange-200"><span className="h-1.5 w-1.5 rounded-full bg-primary" /> Canonical repository</div><p className="text-sm text-muted-foreground">Content records</p><div className="mt-2 flex items-end gap-3"><strong className="text-[52px] font-semibold leading-none tracking-[-0.065em] tabular-nums sm:text-[64px]">{contentTotal.toLocaleString("en-AU")}</strong><span className="pb-1.5 text-sm text-muted-foreground">across events, businesses and offers</span></div><p className="mt-4 max-w-md text-sm leading-6 text-muted-foreground">Review the local stories, places and offers being prepared for Neighbourhood Voice.</p></div>
-        <div className="mt-7 flex flex-wrap gap-2"><Link href="/events" className="inline-flex items-center gap-2 rounded-full bg-ink px-4 py-2.5 text-sm font-medium text-white hover:bg-ink/90">Explore content <ArrowRight className="h-4 w-4" /></Link><Link href="/operations/screening" className="inline-flex items-center gap-2 rounded-full bg-muted px-4 py-2.5 text-sm font-medium text-foreground hover:bg-secondary">Screening queue</Link></div>
-      </section>
-      <div className="grid grid-cols-2 gap-3 sm:gap-4">
-        <MetricCard label="Leads" value={counts.leads ?? 0} href="/leads" icon={UserRoundSearch} tone="coral" />
-        <MetricCard label="Contacts" value={counts.contacts ?? 0} href="/contacts" icon={ContactRound} tone="sky" />
-        <MetricCard label="Campaigns" value={counts.campaigns ?? 0} href="/outreach/campaigns" icon={Megaphone} tone="violet" />
-        <MetricCard label="Ready for Muse" value={counts.ready_campaigns ?? 0} href="/outreach/campaigns" icon={Send} tone="emerald" />
+        <div className="flex items-center gap-2">
+          <Link
+            href="/human-review"
+            className="inline-flex items-center gap-2 rounded-full bg-ink px-4 py-2.5 text-xs font-semibold text-white hover:bg-ink/90"
+          >
+            <span>Open Human Review</span>
+            <ArrowRight className="h-3.5 w-3.5" />
+          </Link>
+          <button
+            type="button"
+            onClick={() => refetch()}
+            disabled={isFetching}
+            className="inline-flex items-center gap-2 rounded-full border bg-card px-4 py-2.5 text-xs font-medium text-foreground shadow-sm hover:bg-muted disabled:opacity-60"
+          >
+            <RefreshCw className={`h-3.5 w-3.5 ${isFetching ? "animate-spin" : ""}`} />
+            <span>Refresh</span>
+          </button>
+        </div>
+      </header>
+
+      {error && (
+        <div role="alert" className="rounded-2xl border border-rose-200 bg-rose-50 p-4 text-sm text-rose-800 dark:border-rose-800/60 dark:bg-rose-950/40 dark:text-rose-200">
+          {error.message}
+        </div>
+      )}
+
+      {/* Content Totals Bar */}
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="rounded-2xl border bg-card p-5 shadow-sm">
+          <p className="text-xs font-medium text-muted-foreground">Total A-Series Records</p>
+          <strong className="mt-2 block text-3xl font-semibold tabular-nums">
+            {isLoading ? "—" : (data?.total_records ?? 0).toLocaleString("en-AU")}
+          </strong>
+          <p className="mt-1 text-[11px] text-muted-foreground">
+            {data?.schema_mode === "workflow_status"
+              ? "Source: authoritative workflow_status"
+              : "Source: compatibility adapter (pre-cutover)"}
+          </p>
+        </div>
+
+        <Link href="/events" className="group rounded-2xl border bg-card p-5 shadow-sm transition-colors hover:border-primary/40">
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-medium text-muted-foreground">Events</span>
+            <CalendarDays className="h-4 w-4 text-primary" />
+          </div>
+          <strong className="mt-2 block text-3xl font-semibold tabular-nums">
+            {isLoading ? "—" : (data?.by_type.event ?? 0).toLocaleString("en-AU")}
+          </strong>
+          <span className="mt-1 inline-flex items-center gap-1 text-[11px] font-medium text-muted-foreground group-hover:text-primary">
+            A1 — Event Research <ArrowUpRight className="h-3 w-3" />
+          </span>
+        </Link>
+
+        <Link href="/businesses" className="group rounded-2xl border bg-card p-5 shadow-sm transition-colors hover:border-primary/40">
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-medium text-muted-foreground">Businesses</span>
+            <Building2 className="h-4 w-4 text-sky-600" />
+          </div>
+          <strong className="mt-2 block text-3xl font-semibold tabular-nums">
+            {isLoading ? "—" : (data?.by_type.business ?? 0).toLocaleString("en-AU")}
+          </strong>
+          <span className="mt-1 inline-flex items-center gap-1 text-[11px] font-medium text-muted-foreground group-hover:text-primary">
+            A2 — Business Research <ArrowUpRight className="h-3 w-3" />
+          </span>
+        </Link>
+
+        <Link href="/offers" className="group rounded-2xl border bg-card p-5 shadow-sm transition-colors hover:border-primary/40">
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-medium text-muted-foreground">Offers</span>
+            <Tag className="h-4 w-4 text-emerald-600" />
+          </div>
+          <strong className="mt-2 block text-3xl font-semibold tabular-nums">
+            {isLoading ? "—" : (data?.by_type.offer ?? 0).toLocaleString("en-AU")}
+          </strong>
+          <span className="mt-1 inline-flex items-center gap-1 text-[11px] font-medium text-muted-foreground group-hover:text-primary">
+            A3 — Offer Research <ArrowUpRight className="h-3 w-3" />
+          </span>
+        </Link>
       </div>
-    </div>
 
-    <div className="grid gap-4 xl:grid-cols-[0.72fr_1.55fr]">
-      <div className="space-y-4">
-        <section className="rounded-[22px] border bg-card p-6 shadow-sm shadow-black/5"><div className="mb-5 flex items-center justify-between"><h2 className="text-base font-semibold tracking-tight">Content mix</h2><span className="text-xs text-muted-foreground">{contentTotal} total</span></div><div className="space-y-4">{contentTypes.map(item => { const Icon = item.icon; const value = counts[item.key] ?? 0; return <Link href={item.href} key={item.key} className="block rounded-xl focus-visible:ring-2 focus-visible:ring-ring"><div className="mb-2 flex items-center gap-2 text-sm"><Icon className="h-4 w-4 text-muted-foreground" /><span className="flex-1">{item.label}</span><strong className="tabular-nums">{value}</strong></div><div className="h-2 overflow-hidden rounded-full bg-muted"><div className={`h-full rounded-full ${item.color}`} style={{ width: `${contentTotal ? value / contentTotal * 100 : 0}%` }} /></div></Link>; })}</div></section>
-        <section className="rounded-[22px] bg-ink p-6 text-white dark:bg-ink"><p className="text-xs font-semibold uppercase tracking-wider text-white/55">Next step</p><h2 className="mt-3 text-xl font-semibold tracking-tight">Build your audience</h2><p className="mt-2 text-sm leading-6 text-white/65">Organize leads and contacts into segments before preparing a campaign.</p><Link href="/outreach/segments" className="mt-5 inline-flex items-center gap-2 rounded-full bg-white px-4 py-2 text-sm font-medium text-ink hover:bg-white/90">Open segments <ArrowRight className="h-4 w-4" /></Link></section>
-      </div>
-      <section className="min-w-0 rounded-[22px] border bg-card p-5 shadow-sm shadow-black/5 sm:p-6"><div className="mb-5 flex flex-wrap items-center justify-between gap-3"><div><h2 className="text-lg font-semibold tracking-tight">Recent records</h2><p className="mt-1 text-xs text-muted-foreground">Latest updates across content and outreach</p></div><label className="flex h-10 min-w-44 items-center gap-2 rounded-full border bg-background px-3 text-muted-foreground"><Search className="h-4 w-4" /><input aria-label="Search recent records" value={search} onChange={event => setSearch(event.target.value)} placeholder="Search records" className="w-full bg-transparent text-sm text-foreground placeholder:text-muted-foreground" /></label></div>
-        {isLoading ? <div className="grid h-72 place-items-center text-sm text-muted-foreground">Loading recent records…</div> : data?.recent.length ? <><div className="hidden sm:block"><OpsGrid rows={data.recent} columns={columns} height={386} quickFilterText={search} /></div><div className="space-y-2 sm:hidden">{mobileRecent.length ? mobileRecent.map(row => <Link href={row.href} key={`${row.type}-${row.id}`} className="block rounded-xl border bg-background/70 p-3.5 hover:border-primary/50"><div className="flex items-start justify-between gap-2"><span className="min-w-0 truncate text-sm font-semibold">{row.title}</span><ArrowUpRight className="h-4 w-4 shrink-0 text-muted-foreground" /></div><div className="mt-2 flex flex-wrap items-center gap-2"><span className="text-xs text-muted-foreground">{row.type}</span><StatusBadge status={row.status} /><span className="ml-auto text-xs text-muted-foreground">{new Date(row.updated_at).toLocaleDateString("en-AU", { day: "numeric", month: "short" })}</span></div></Link>) : <p className="rounded-xl border border-dashed p-5 text-center text-sm text-muted-foreground">No records match your search.</p>}</div></> : <div className="grid h-72 place-items-center rounded-2xl border border-dashed bg-background/70 px-6 text-center"><div><p className="font-medium">No records yet</p><p className="mt-1 text-sm text-muted-foreground">New content and outreach updates will appear here.</p><Link href="/leads" className="mt-4 inline-flex items-center gap-1 text-sm font-medium text-primary hover:underline">Explore leads <ArrowRight className="h-4 w-4" /></Link></div></div>}
-        <div className="mt-4 flex items-center justify-between text-xs text-muted-foreground"><span>{data?.recent.length ?? 0} recent records</span><Link href="/activity" className="inline-flex items-center gap-1 font-medium text-foreground hover:text-primary">View activity <ArrowUpRight className="h-3.5 w-3.5" /></Link></div>
+      {/* 6 Logical Workflow Groups */}
+      <section aria-label="Unified workflow stages" className="space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-base font-semibold tracking-tight">Workflow Progression</h2>
+          {data && data.ambiguous_count > 0 && (
+            <span className="rounded-full border border-amber-200 bg-amber-50 px-2.5 py-0.5 text-[11px] font-medium text-amber-800 dark:border-amber-800/60 dark:bg-amber-950/40 dark:text-amber-300">
+              {data.ambiguous_count} legacy record(s) mapped safely
+            </span>
+          )}
+        </div>
+
+        {isLoading ? (
+          <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+            {[0, 1, 2, 3, 4, 5].map((i) => (
+              <div key={i} className="h-44 animate-pulse rounded-2xl border bg-muted/40" />
+            ))}
+          </div>
+        ) : (
+          <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+            {(data?.groups ?? []).map((group) => (
+              <div
+                key={group.key}
+                className="flex flex-col rounded-2xl border bg-card p-5 shadow-sm"
+              >
+                <div className="flex items-start justify-between gap-2 pb-3 border-b">
+                  <div>
+                    <h3 className="text-sm font-semibold">{group.label}</h3>
+                    <p className="mt-0.5 text-[11px] text-muted-foreground">{group.description}</p>
+                  </div>
+                  <span className="text-2xl font-semibold tabular-nums leading-none">
+                    {group.totals.total}
+                  </span>
+                </div>
+
+                <div className="mt-3 space-y-2 flex-1">
+                  {group.states.map((st) => (
+                    <Link
+                      key={st.value}
+                      href={`/events?workflow_status=${st.value}`}
+                      className="flex items-center justify-between gap-2 rounded-lg px-2 py-1.5 text-xs transition-colors hover:bg-muted/70"
+                    >
+                      <div className="min-w-0">
+                        <WorkflowStatusBadge status={st.value} />
+                        <span className="mt-0.5 block truncate text-[10px] text-muted-foreground">
+                          {st.responsible_agent}
+                        </span>
+                      </div>
+                      <div className="flex items-center gap-2 shrink-0 tabular-nums">
+                        <span className="text-[11px] text-muted-foreground">
+                          {st.counts.event}E · {st.counts.business}B · {st.counts.offer}O
+                        </span>
+                        <strong className="min-w-7 text-right text-sm font-semibold">
+                          {st.counts.total}
+                        </strong>
+                      </div>
+                    </Link>
+                  ))}
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </section>
+
+      {/* Attention Panels: Failed Publishes & Rejected Reasons */}
+      {((data?.failed_publishes.length ?? 0) > 0 || (data?.rejected_records.length ?? 0) > 0) && (
+        <div className="grid gap-4 lg:grid-cols-2">
+          {(data?.failed_publishes.length ?? 0) > 0 && (
+            <section className="rounded-2xl border border-rose-200/80 bg-card p-5 shadow-sm dark:border-rose-800/50">
+              <div className="flex items-center gap-2 text-sm font-semibold text-rose-800 dark:text-rose-300">
+                <AlertCircle className="h-4 w-4" />
+                <span>Publishing Failed ({data?.failed_publishes.length})</span>
+              </div>
+              <div className="mt-3 divide-y">
+                {data?.failed_publishes.map((item) => (
+                  <Link
+                    key={`${item.type}-${item.id}`}
+                    href={item.href}
+                    className="block py-2.5 text-xs hover:text-primary"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <strong className="truncate">{item.title}</strong>
+                      <span className="capitalize text-muted-foreground">{item.type}</span>
+                    </div>
+                    <p className="mt-0.5 line-clamp-2 text-rose-700 dark:text-rose-300">{item.error}</p>
+                  </Link>
+                ))}
+              </div>
+            </section>
+          )}
+
+          {(data?.rejected_records.length ?? 0) > 0 && (
+            <section className="rounded-2xl border bg-card p-5 shadow-sm">
+              <div className="flex items-center gap-2 text-sm font-semibold">
+                <XCircle className="h-4 w-4 text-rose-600" />
+                <span>Recently Rejected ({data?.rejected_records.length})</span>
+              </div>
+              <div className="mt-3 divide-y">
+                {data?.rejected_records.map((item) => (
+                  <Link
+                    key={`${item.type}-${item.id}`}
+                    href={item.href}
+                    className="block py-2.5 text-xs hover:text-primary"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <strong className="truncate">{item.title}</strong>
+                      <span className="capitalize text-muted-foreground">{item.type}</span>
+                    </div>
+                    <p className="mt-0.5 text-muted-foreground">
+                      {item.reason || "No rejection reason recorded."}
+                    </p>
+                  </Link>
+                ))}
+              </div>
+            </section>
+          )}
+        </div>
+      )}
+
+      {/* Recent Content Activity */}
+      <section className="rounded-2xl border bg-card p-5 shadow-sm sm:p-6">
+        <div className="mb-4 flex items-center justify-between">
+          <div>
+            <h2 className="text-base font-semibold">Recent Content Updates</h2>
+            <p className="text-xs text-muted-foreground">Latest database updates across Events, Businesses, and Offers</p>
+          </div>
+          <Link href="/events" className="text-xs font-medium text-primary hover:underline">
+            View all →
+          </Link>
+        </div>
+
+        <div className="overflow-x-auto">
+          <table className="w-full min-w-[640px] text-left text-xs">
+            <thead>
+              <tr className="border-b text-[11px] uppercase tracking-wider text-muted-foreground">
+                <th className="py-2 pr-3 font-medium">Title</th>
+                <th className="py-2 pr-3 font-medium">Category</th>
+                <th className="py-2 pr-3 font-medium">Suburb</th>
+                <th className="py-2 pr-3 font-medium">Workflow Stage</th>
+                <th className="py-2 pr-3 font-medium">Responsible</th>
+                <th className="py-2 font-medium text-right">Updated</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y">
+              {(data?.recent_content ?? []).map((row) => (
+                <tr key={`${row.type}-${row.id}`} className="transition-colors hover:bg-muted/40">
+                  <td className="py-2.5 pr-3 font-medium">
+                    <Link href={row.href} className="hover:text-primary hover:underline">
+                      {row.title}
+                    </Link>
+                  </td>
+                  <td className="py-2.5 pr-3 capitalize text-muted-foreground">{row.type}</td>
+                  <td className="py-2.5 pr-3 text-muted-foreground">{row.suburb || "—"}</td>
+                  <td className="py-2.5 pr-3">
+                    <WorkflowStatusBadge status={row.workflow_status} />
+                  </td>
+                  <td className="py-2.5 pr-3 text-muted-foreground">
+                    {WORKFLOW_STATES[row.workflow_status].responsibleLabel}
+                  </td>
+                  <td className="py-2.5 text-right tabular-nums text-muted-foreground">
+                    {formatDateAu(row.updated_at)}
+                  </td>
+                </tr>
+              ))}
+              {!isLoading && (data?.recent_content.length ?? 0) === 0 && (
+                <tr>
+                  <td colSpan={6} className="py-8 text-center text-muted-foreground">
+                    No content records yet.
+                  </td>
+                </tr>
+              )}
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      {/* Outreach Quick Summary (preserved) */}
+      <section className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <Link href="/leads" className="flex items-center justify-between rounded-2xl border bg-card px-4 py-3.5 text-xs hover:border-primary/40">
+          <span className="flex items-center gap-2 text-muted-foreground"><UserRoundSearch className="h-4 w-4 text-primary" /> Leads</span>
+          <strong className="text-base tabular-nums">{data?.outreach_counts.leads ?? 0}</strong>
+        </Link>
+        <Link href="/contacts" className="flex items-center justify-between rounded-2xl border bg-card px-4 py-3.5 text-xs hover:border-primary/40">
+          <span className="flex items-center gap-2 text-muted-foreground"><ContactRound className="h-4 w-4 text-sky-600" /> Contacts</span>
+          <strong className="text-base tabular-nums">{data?.outreach_counts.contacts ?? 0}</strong>
+        </Link>
+        <Link href="/outreach/campaigns" className="flex items-center justify-between rounded-2xl border bg-card px-4 py-3.5 text-xs hover:border-primary/40">
+          <span className="flex items-center gap-2 text-muted-foreground"><Megaphone className="h-4 w-4 text-violet-600" /> Campaigns</span>
+          <strong className="text-base tabular-nums">{data?.outreach_counts.campaigns ?? 0}</strong>
+        </Link>
+        <Link href="/outreach/campaigns" className="flex items-center justify-between rounded-2xl border bg-card px-4 py-3.5 text-xs hover:border-primary/40">
+          <span className="flex items-center gap-2 text-muted-foreground"><Send className="h-4 w-4 text-emerald-600" /> Ready Campaigns</span>
+          <strong className="text-base tabular-nums">{data?.outreach_counts.ready_campaigns ?? 0}</strong>
+        </Link>
       </section>
     </div>
-  </div>;
+  );
 }

@@ -1,6 +1,6 @@
-export type ReviewContentType = "event" | "business" | "offer" | "magazine" | "social_media";
+export type ReviewContentType = "event" | "business" | "offer" | "magazine";
 
-export type BatchType = "daily_content" | "magazine" | "social_media";
+export type BatchType = "daily_content" | "magazine";
 
 export type BatchReviewStatus =
   | "awaiting_review"
@@ -66,6 +66,8 @@ export interface HumanReviewItem {
   image_path: string | null;
   source_url: string | null;
   status: string;
+  workflow_status?: string;
+  responsible_agent?: string;
   preparation_status: string;
   preparation_version: number;
   preparation_notes: string | null;
@@ -136,7 +138,6 @@ export interface ReviewBatchSummary {
     businesses: number;
     offers: number;
     magazines: number;
-    social_media: number;
     reviewed: number;
     approved: number;
     rejected: number;

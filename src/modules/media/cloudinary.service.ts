@@ -4,8 +4,8 @@ import net from "node:net";
 import { getSupabaseAdmin } from "@/lib/database/supabase-server";
 import { AppError, ValidationError } from "@/lib/errors";
 
-export type Stage2ContentType = "event" | "business" | "offer" | "magazine" | "social_media";
-export type AssetPurpose = "cover" | "logo" | "social" | "branded" | "poster";
+export type Stage2ContentType = "event" | "business" | "offer" | "magazine";
+export type AssetPurpose = "cover" | "logo" | "branded";
 export type StorageProvider = "cloudinary" | "supabase_fallback";
 
 const ALLOWED_MIME_TYPES = new Set(["image/jpeg", "image/png", "image/webp"]);
@@ -44,9 +44,7 @@ export function buildCanonicalAssetPathname(
         ? "businesses"
         : type === "offer"
           ? "offers"
-          : type === "magazine"
-            ? "magazines"
-            : "social-media";
+          : "magazines";
   const yyyy = String(now.getUTCFullYear());
   const mm = String(now.getUTCMonth() + 1).padStart(2, "0");
   const versionUuid = randomUUID();
@@ -267,7 +265,7 @@ export async function uploadPermanentImage(params: {
   const { assetFolder, publicId } = buildCanonicalAssetPathname(
     params.type,
     params.recordId,
-    params.purpose ?? (params.type === "social_media" ? "poster" : "cover")
+    params.purpose ?? "cover"
   );
   const ext = validated.mimeType === "image/png" ? "png" : validated.mimeType === "image/webp" ? "webp" : "jpg";
 

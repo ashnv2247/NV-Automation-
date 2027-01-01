@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { ImageIcon, Link2, Trash2, Upload } from "lucide-react";
 import { CanonicalContentType } from "@/modules/canonical/workflow";
+import { deriveMediaStatus } from "@/modules/media/media-status";
 
 interface ImageUploaderProps {
   type: CanonicalContentType;
@@ -10,7 +11,13 @@ interface ImageUploaderProps {
   imagePath: string | null;
   storedImageUrl: string | null | undefined;
   externalImageUrl: string | null;
-  onUpdated: (updatedRecord: { image_path: string | null; stored_image_url?: string | null }) => void;
+  permanentImageUrl?: string | null;
+  onUpdated: (updatedRecord: {
+    image_path: string | null;
+    image_url?: string | null;
+    permanent_image_url?: string | null;
+    stored_image_url?: string | null;
+  }) => void;
 }
 
 export function ImageUploader({
@@ -19,16 +26,19 @@ export function ImageUploader({
   imagePath,
   storedImageUrl,
   externalImageUrl,
+  permanentImageUrl,
   onUpdated
 }: ImageUploaderProps) {
   const [uploading, setUploading] = useState(false);
   const [urlInput, setUrlInput] = useState(externalImageUrl ?? "");
   const [error, setError] = useState<string | null>(null);
+  const [previewFailed, setPreviewFailed] = useState(false);
 
   useEffect(() => {
     setUrlInput(externalImageUrl ?? "");
     setError(null);
-  }, [recordId, externalImageUrl]);
+    setPreviewFailed(false);
+  }, [recordId, externalImageUrl, storedImageUrl, permanentImageUrl]);
 
   async function handleUrlUpload() {
     const trimmed = urlInput.trim();
@@ -106,19 +116,34 @@ export function ImageUploader({
     }
   }
 
-  const previewUrl = storedImageUrl || externalImageUrl;
+  const mediaStatus = deriveMediaStatus({
+    image_url: externalImageUrl,
+    permanent_image_url: permanentImageUrl,
+    signed_image_url: storedImageUrl
+  });
+  const previewUrl = mediaStatus.state === "available" && !previewFailed ? mediaStatus.url : null;
+  const effectiveLabel =
+    mediaStatus.state === "available" && previewFailed
+      ? "Media unavailable"
+      : mediaStatus.label;
+  const effectiveBadgeClass =
+    mediaStatus.state === "available" && !previewFailed
+      ? "text-emerald-700 dark:text-emerald-400"
+      : mediaStatus.state === "missing"
+        ? "text-muted-foreground"
+        : "text-rose-600 dark:text-rose-400";
+  const hasAnyMedia = Boolean(imagePath || permanentImageUrl || storedImageUrl || externalImageUrl);
 
   return (
     <div className="rounded-lg border bg-muted/25 p-3.5 space-y-3 text-xs">
       <div className="flex items-center justify-between gap-2">
-        <span className="font-semibold text-foreground">Permanent Image (Cloudinary)</span>
-        {imagePath ? (
-          <span className="text-emerald-700 dark:text-emerald-400 font-mono truncate max-w-[200px]" title={imagePath}>
-            Stored: {imagePath.split("/").pop()}
-          </span>
-        ) : (
-          <span className="text-muted-foreground">No stored file</span>
-        )}
+        <span className="font-semibold text-foreground">Media (Cloudinary)</span>
+        <span className={`font-medium ${effectiveBadgeClass}`}>
+          {effectiveLabel}
+          {mediaStatus.state === "available" && !previewFailed && mediaStatus.isCloudinary
+            ? " · Cloudinary"
+            : ""}
+        </span>
       </div>
 
       {previewUrl ? (
@@ -126,13 +151,14 @@ export function ImageUploader({
           <img
             src={previewUrl}
             alt="Record preview"
+            onError={() => setPreviewFailed(true)}
             className="max-h-full max-w-full object-contain rounded outline outline-1 -outline-offset-1 outline-black/10 dark:outline-white/10"
           />
         </div>
       ) : (
         <div className="w-full h-24 rounded-md border border-dashed bg-background/50 flex flex-col items-center justify-center text-muted-foreground gap-1.5">
           <ImageIcon className="h-5 w-5 opacity-70" aria-hidden="true" />
-          <span>No image uploaded yet</span>
+          <span>{effectiveLabel}</span>
         </div>
       )}
 
@@ -142,7 +168,7 @@ export function ImageUploader({
         <div className="flex items-center gap-2">
           <label className="inline-flex items-center gap-1.5 rounded-md border bg-card px-3 py-1.5 font-medium text-foreground cursor-pointer hover:bg-muted transition-colors shadow-sm">
             <Upload className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>{uploading ? "Uploading..." : imagePath ? "Replace Image" : "Upload Image"}</span>
+            <span>{uploading ? "Uploading..." : hasAnyMedia ? "Replace Image" : "Upload Image"}</span>
             <input
               type="file"
               accept="image/jpeg,image/png,image/webp"
@@ -152,7 +178,7 @@ export function ImageUploader({
               data-testid="canonical-image-input"
             />
           </label>
-          {imagePath && (
+          {hasAnyMedia && (
             <button
               type="button"
               onClick={handleRemove}

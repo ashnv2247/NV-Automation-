@@ -26,6 +26,7 @@ export async function GET(request: Request) {
         supported_workflows: ["screening", "content_preparation", "publishing_readiness"],
         publishing_channels: ["website", "facebook", "instagram", "email"],
         image_storage_provider: isCloudinaryConfigured() ? "cloudinary" : "supabase_fallback",
+        media_upload_mode: "cloudinary_mcp_direct",
         read_access: hasPermission(actor, "events.read") || hasPermission(actor, "businesses.read"),
         draft_write_access: hasPermission(actor, "events.update") || hasPermission(actor, "businesses.update"),
         image_upload_access: hasPermission(actor, "media.upload"),

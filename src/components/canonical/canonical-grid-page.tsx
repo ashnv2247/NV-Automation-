@@ -2,19 +2,28 @@
 
 import "ag-grid-community/styles/ag-grid.css";
 import "ag-grid-community/styles/ag-theme-quartz.css";
+import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { AgGridReact } from "ag-grid-react";
 import { AllCommunityModule, ColDef, ICellRendererParams, ModuleRegistry } from "ag-grid-community";
-import { CheckCircle2, ChevronRight, ExternalLink, Filter, Globe, Plus, Search, X, XCircle } from "lucide-react";
+import { ChevronRight, ExternalLink, Filter, Globe, Plus, Search, X } from "lucide-react";
 import { GridPagination } from "@/components/shared/grid-pagination";
 import { useThemeStore } from "@/components/providers/app-providers";
+import { WorkflowStatusBadge } from "@/components/ui/workflow-status-badge";
+import { useWorkflowRealtime } from "@/hooks/use-workflow-realtime";
 import {
   CanonicalContentType,
+  isUnifiedWorkflowStatus,
   isValidTransition,
+  resolveWorkflowStatus,
+  UNIFIED_WORKFLOW_STATES,
+  UnifiedWorkflowStatus,
+  WORKFLOW_STATES,
   WORKFLOW_STATUS_LABELS,
   WorkflowStatus
 } from "@/modules/canonical/workflow";
+import { deriveMediaStatus } from "@/modules/media/media-status";
 import { ImageUploader } from "./image-uploader";
 
 ModuleRegistry.registerModules([AllCommunityModule]);
@@ -150,9 +159,14 @@ interface GenericRecord {
   expires_at?: string | null;
   source_url?: string | null;
   image_url?: string | null;
+  permanent_image_url?: string | null;
   image_path: string | null;
   stored_image_url?: string | null;
   status: WorkflowStatus;
+  workflow_status?: UnifiedWorkflowStatus;
+  responsible_agent?: string;
+  preparation_status?: string;
+  preparation_version?: number;
   review_notes?: string | null;
   is_published: boolean;
   published_url: string | null;
@@ -176,12 +190,25 @@ export function CanonicalGridPage({
   const queryClient = useQueryClient();
   const dark = useThemeStore((s) => s.dark);
 
+  const realtimeKeys = useMemo(() => [["canonical"], ["workflow-summary"]], []);
+  useWorkflowRealtime(realtimeKeys, 30_000);
+
   const [statusFilter, setStatusFilter] = useState<string>("");
+  const [workflowFilter, setWorkflowFilter] = useState<string>("");
   const [publishedFilter, setPublishedFilter] = useState<string>("");
   const [categoryFilter, setCategoryFilter] = useState<string>("");
   const [search, setSearch] = useState<string>("");
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(25);
+
+  useEffect(() => {
+    try {
+      const wf = new URLSearchParams(window.location.search).get("workflow_status");
+      if (wf && isUnifiedWorkflowStatus(wf)) setWorkflowFilter(wf);
+    } catch {
+      // Ignore query read errors
+    }
+  }, []);
 
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [feedbackBanner, setFeedbackBanner] = useState<string | null>(null);
@@ -231,10 +258,11 @@ export function CanonicalGridPage({
   }, []);
 
   const { data, isLoading, error } = useQuery<{ items: GenericRecord[]; total: number; page: number; pageSize: number }>({
-    queryKey: ["canonical", type, statusFilter, publishedFilter, categoryFilter, search, page, pageSize],
+    queryKey: ["canonical", type, statusFilter, workflowFilter, publishedFilter, categoryFilter, search, page, pageSize],
     queryFn: async () => {
       const params = new URLSearchParams({ type, page: String(page), page_size: String(pageSize) });
       if (statusFilter) params.set("status", statusFilter);
+      if (workflowFilter) params.set("workflow_status", workflowFilter);
       if (publishedFilter) params.set("is_published", publishedFilter);
       if (categoryFilter) params.set("category", categoryFilter);
       if (search) params.set("search", search);
@@ -645,56 +673,65 @@ export function CanonicalGridPage({
       }
     };
 
-    const statusCol: ColDef<GenericRecord> = {
-      headerName: "Status",
-      field: "status",
-      width: 150,
+    const workflowCol: ColDef<GenericRecord> = {
+      headerName: "Workflow Stage",
+      field: "workflow_status",
+      width: 195,
       cellRenderer: (p: ICellRendererParams<GenericRecord>) => {
-        const s = p.data?.status;
-        if (!s) return null;
-        const st = STATUS_STYLES[s];
+        if (!p.data) return null;
+        const wf = resolveWorkflowStatus({
+          workflow_status: p.data.workflow_status,
+          status: p.data.status,
+          preparation_status: p.data.preparation_status,
+          is_published: p.data.is_published,
+          last_publish_error: p.data.last_publish_error
+        }).workflow_status;
         return (
-          <span className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[11px] font-medium leading-tight whitespace-nowrap ${st.pill}`}>
-            <span className={`h-1.5 w-1.5 rounded-full shrink-0 ${st.dot}`} aria-hidden="true" />
-            <span>{WORKFLOW_STATUS_LABELS[s]}</span>
-          </span>
+          <div className="min-w-0 py-1">
+            <WorkflowStatusBadge status={wf} />
+            {p.data.published_url && wf === "published" && (
+              <a
+                href={p.data.published_url}
+                target="_blank"
+                rel="noreferrer"
+                className="mt-0.5 flex items-center gap-1 truncate text-[10px] font-medium text-emerald-700 hover:underline dark:text-emerald-300"
+              >
+                <span className="truncate">Live on NV</span>
+                <ExternalLink className="h-2.5 w-2.5 shrink-0" aria-hidden="true" />
+              </a>
+            )}
+          </div>
         );
       }
     };
 
-    const publishedCol: ColDef<GenericRecord> = {
-      headerName: "Published",
-      field: "is_published",
-      width: 210,
+    const responsibleCol: ColDef<GenericRecord> = {
+      headerName: "Responsible",
+      field: "responsible_agent",
+      width: 175,
       cellRenderer: (p: ICellRendererParams<GenericRecord>) => {
-        if (!p.data?.is_published) {
-          return (
-            <span className="inline-flex items-center gap-1 rounded-full border border-border/70 bg-muted/60 px-2.5 py-0.5 text-[11px] font-medium text-muted-foreground">
-              <XCircle className="h-3 w-3 opacity-70" aria-hidden="true" />
-              <span>No</span>
-            </span>
-          );
-        }
-        const liveUrl = p.data.published_url ? String(p.data.published_url) : "";
-        const shortUrl = liveUrl.replace(/^https?:\/\/(www\.)?/, "");
+        if (!p.data) return null;
+        const wf = resolveWorkflowStatus({
+          workflow_status: p.data.workflow_status,
+          status: p.data.status,
+          preparation_status: p.data.preparation_status,
+          is_published: p.data.is_published,
+          last_publish_error: p.data.last_publish_error
+        }).workflow_status;
+        const media = deriveMediaStatus({
+          image_url: p.data.image_url,
+          permanent_image_url: p.data.permanent_image_url,
+          signed_image_url: p.data.stored_image_url
+        });
         return (
           <div className="min-w-0 py-1">
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200/80 bg-emerald-50 px-2.5 py-0.5 text-[11px] font-medium text-emerald-700 dark:border-emerald-800/60 dark:bg-emerald-950/60 dark:text-emerald-300">
-              <CheckCircle2 className="h-3 w-3 shrink-0" aria-hidden="true" />
-              <span>Published</span>
-            </span>
-            {liveUrl && (
-              <a
-                href={liveUrl}
-                target="_blank"
-                rel="noreferrer"
-                className="mt-0.5 flex items-center gap-1 truncate text-[11px] font-medium text-primary hover:underline"
-                title={liveUrl}
-              >
-                <span className="truncate">{shortUrl}</span>
-                <ExternalLink className="h-3 w-3 shrink-0" aria-hidden="true" />
-              </a>
-            )}
+            <div className="truncate text-[12px] font-medium text-foreground">
+              {p.data.responsible_agent || WORKFLOW_STATES[wf].responsibleLabel}
+            </div>
+            <div className="truncate text-[10px] text-muted-foreground">
+              v{p.data.preparation_version ?? 0} · {media.label}
+              {media.isCloudinary ? " (Cloudinary)" : ""}
+            </div>
           </div>
         );
       }
@@ -757,6 +794,12 @@ export function CanonicalGridPage({
                 <span>{rec.status === "approved" ? "Retry Post" : "Approve & Post"}</span>
               </button>
             )}
+            <Link
+              href={`/${type === "event" ? "events" : type === "business" ? "businesses" : "offers"}/${rec.id}`}
+              className="inline-flex items-center gap-1 rounded-xl border bg-card px-2.5 py-1.5 text-xs font-medium text-foreground transition-colors hover:bg-muted"
+            >
+              <span>Timeline</span>
+            </Link>
             <button
               type="button"
               onClick={() => {
@@ -773,7 +816,7 @@ export function CanonicalGridPage({
       }
     };
 
-    return [nameCol, domainCol, locationCol, categoryCol, completenessCol, statusCol, publishedCol, sourceCol, actionsCol];
+    return [nameCol, domainCol, locationCol, categoryCol, workflowCol, responsibleCol, completenessCol, sourceCol, actionsCol];
   }, [type]);
 
   return (
@@ -930,17 +973,17 @@ export function CanonicalGridPage({
             <div className="inline-flex items-center gap-1.5 rounded-xl border bg-background/60 px-2.5 text-xs text-muted-foreground">
               <Filter className="h-3.5 w-3.5" aria-hidden="true" />
               <select
-                aria-label="Filter by workflow status"
-                value={statusFilter}
+                aria-label="Filter by workflow stage"
+                value={workflowFilter}
                 onChange={(e) => {
-                  setStatusFilter(e.target.value);
+                  setWorkflowFilter(e.target.value);
                   setPage(1);
                 }}
                 className="h-8 bg-transparent pr-1 text-xs font-medium text-foreground focus:outline-none"
               >
-                <option value="">All statuses</option>
-                {Object.entries(WORKFLOW_STATUS_LABELS).map(([k, label]) => (
-                  <option key={k} value={k}>{label}</option>
+                <option value="">All workflow stages</option>
+                {UNIFIED_WORKFLOW_STATES.map((st) => (
+                  <option key={st} value={st}>{WORKFLOW_STATES[st].label}</option>
                 ))}
               </select>
             </div>
@@ -1207,8 +1250,15 @@ export function CanonicalGridPage({
                 imagePath={activeRecord.image_path}
                 storedImageUrl={activeRecord.stored_image_url}
                 externalImageUrl={activeRecord.image_url ?? null}
+                permanentImageUrl={activeRecord.permanent_image_url ?? null}
                 onUpdated={(upd) => {
-                  setActiveRecord({ ...activeRecord, image_path: upd.image_path, stored_image_url: upd.stored_image_url });
+                  setActiveRecord({
+                    ...activeRecord,
+                    image_path: upd.image_path,
+                    ...(upd.image_url !== undefined ? { image_url: upd.image_url } : {}),
+                    ...(upd.permanent_image_url !== undefined ? { permanent_image_url: upd.permanent_image_url } : {}),
+                    stored_image_url: upd.stored_image_url
+                  });
                   refreshGrid();
                 }}
               />

@@ -20,3 +20,6 @@ export function isValidTransition(from: WorkflowStatus, to: WorkflowStatus): boo
   if (from === to) return false;
   return (VALID_TRANSITIONS[from] ?? []).includes(to);
 }
+
+// Re-export unified A-Series workflow contract for shared imports
+export * from "./workflow-contract";

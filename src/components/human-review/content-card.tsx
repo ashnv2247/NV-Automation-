@@ -11,7 +11,6 @@ import {
   ExternalLink,
   Eye,
   MapPin,
-  Share2,
   Tag,
   XCircle
 } from "lucide-react";
@@ -29,8 +28,7 @@ const TYPE_META: Record<ReviewContentType, { label: string; icon: typeof Calenda
   event: { label: "Event", icon: Calendar },
   business: { label: "Business", icon: Building2 },
   offer: { label: "Offer", icon: Tag },
-  magazine: { label: "Magazine", icon: BookOpen },
-  social_media: { label: "Social Media", icon: Share2 }
+  magazine: { label: "Magazine", icon: BookOpen }
 };
 
 function formatAuDateTime(iso?: string | null): string {
