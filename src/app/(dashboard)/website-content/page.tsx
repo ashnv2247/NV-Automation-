@@ -4,8 +4,13 @@ import { Suspense, useMemo, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
-import { ArrowRight, ImageOff, Search } from "lucide-react";
+import { ArrowRight, ChevronDown, ChevronRight, ClipboardList, ImageOff, Search } from "lucide-react";
 import { DispatchHeader } from "@/components/dispatch/layout/DispatchHeader";
+import {
+  formatSocialTime,
+  getSydneyDayHeading,
+  getSydneyDayKey
+} from "@/components/hive/social-media/shared/social-ui";
 import {
   DispatchEmptyState,
   DispatchErrorState,
@@ -20,7 +25,8 @@ import { useWorkflowRealtime } from "@/hooks/use-workflow-realtime";
 import { hiveHeaders } from "@/lib/hive/assets";
 import {
   formatDispatchRelativeUpdated,
-  getDivisionAEmployeeForStatus
+  getDivisionAEmployeeForStatus,
+  isSydneyToday
 } from "@/lib/hive/status-mapping";
 import type { UnifiedWorkflowStatus } from "@/modules/canonical/workflow-contract";
 
@@ -94,6 +100,9 @@ function WebsiteContentInner() {
   const [activeStage, setActiveStage] = useState(searchParams.get("stage") || "preparation");
   const [typeFilter, setTypeFilter] = useState<"all" | "event" | "business" | "offer">("all");
   const [teamFilter, setTeamFilter] = useState<"all" | "Liam" | "Noah" | "Ethan">("all");
+  const [todayOnly, setTodayOnly] = useState(false);
+  const [viewMode, setViewMode] = useState<"records" | "activity">("records");
+  const [expandedLogKey, setExpandedLogKey] = useState<string | null>(null);
   const [search, setSearch] = useState("");
 
   const queryKeys = useMemo(() => [["website-content-all"]], []);
@@ -147,6 +156,7 @@ function WebsiteContentInner() {
       } else if (!currentStageDef.matches(wf)) {
         return false;
       }
+      if (todayOnly && !isSydneyToday(i.updated_at)) return false;
       if (typeFilter !== "all" && i._type !== typeFilter) return false;
       if (teamFilter !== "all" && getDivisionAEmployeeForStatus(wf) !== teamFilter) return false;
       if (search.trim()) {
@@ -158,6 +168,33 @@ function WebsiteContentInner() {
       return true;
     })
     .sort((a, b) => b.updated_at.localeCompare(a.updated_at));
+
+  const activityGrouped = useMemo(() => {
+    const base = allItems
+      .filter((i) => {
+        const wf = i.workflow_status ?? i.status;
+        if (todayOnly && !isSydneyToday(i.updated_at)) return false;
+        if (typeFilter !== "all" && i._type !== typeFilter) return false;
+        if (teamFilter !== "all" && getDivisionAEmployeeForStatus(wf) !== teamFilter) return false;
+        if (search.trim()) {
+          const q = search.trim().toLowerCase();
+          const label = (i.business_name ?? i.title ?? "").toLowerCase();
+          const sub = (i.suburb ?? "").toLowerCase();
+          if (!label.includes(q) && !sub.includes(q)) return false;
+        }
+        return true;
+      })
+      .sort((a, b) => b.updated_at.localeCompare(a.updated_at));
+
+    const map = new Map<string, typeof base>();
+    for (const item of base) {
+      const key = getSydneyDayKey(item.updated_at) || "unknown";
+      const list = map.get(key) ?? [];
+      list.push(item);
+      map.set(key, list);
+    }
+    return Array.from(map.entries()).sort((a, b) => b[0].localeCompare(a[0]));
+  }, [allItems, todayOnly, typeFilter, teamFilter, search]);
 
   return (
     <div className="min-h-full">
@@ -239,6 +276,31 @@ function WebsiteContentInner() {
               <option value="business">Businesses</option>
               <option value="offer">Offers</option>
             </select>
+            <button
+              type="button"
+              aria-pressed={todayOnly}
+              onClick={() => setTodayOnly((v) => !v)}
+              className={`inline-flex h-9 items-center gap-1.5 rounded-[4px] border px-3 text-xs font-semibold transition ${
+                todayOnly
+                  ? "border-[var(--hive-olive)] bg-[var(--hive-olive)] text-[#F5F0E5]"
+                  : "border-[var(--hive-rule)] bg-[var(--hive-paper-light)] text-[var(--hive-text)] hover:bg-[#EDE6D8]"
+              }`}
+            >
+              <span>Today only</span>
+            </button>
+            <button
+              type="button"
+              aria-pressed={viewMode === "activity"}
+              onClick={() => setViewMode((m) => (m === "records" ? "activity" : "records"))}
+              className={`inline-flex h-9 items-center gap-1.5 rounded-[4px] border px-3 text-xs font-semibold transition ${
+                viewMode === "activity"
+                  ? "border-[var(--hive-amber)] bg-[var(--hive-amber)] text-[#1D170E]"
+                  : "border-[var(--hive-rule)] bg-[var(--hive-paper-light)] text-[var(--hive-text)] hover:bg-[#EDE6D8]"
+              }`}
+            >
+              <ClipboardList className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>{viewMode === "activity" ? "Back to records" : "Activity log"}</span>
+            </button>
             <div className="relative ml-auto min-w-[220px] flex-1 max-w-xs">
               <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[var(--hive-muted)]" />
               <input
@@ -260,6 +322,106 @@ function WebsiteContentInner() {
 
         {isLoading ? (
           <DispatchSkeletonRows count={4} />
+        ) : viewMode === "activity" ? (
+          <div className="overflow-x-auto rounded-[4px] border border-[var(--hive-rule)] bg-[var(--hive-paper-light)]">
+            {activityGrouped.length === 0 ? (
+              <div className="px-6 py-12 text-center text-sm text-[var(--hive-muted)]">
+                No matching Website &amp; Content activity recorded for this filter.
+              </div>
+            ) : (
+              <div className="min-w-[680px]">
+                <div className="hive-mono grid grid-cols-[72px_92px_1fr_130px_140px_28px] gap-3 border-b border-[var(--hive-rule)] bg-[#D7D4C6] px-4 py-2 text-[10.5px] font-bold uppercase tracking-[0.1em] text-[#35372F]">
+                  <span>Time</span>
+                  <span>Employee</span>
+                  <span>Activity</span>
+                  <span>Type</span>
+                  <span>Outcome</span>
+                  <span />
+                </div>
+                {activityGrouped.map(([dayKey, rows], gIdx) => (
+                  <div key={dayKey}>
+                    <div
+                      className={`hive-mono border-b border-[var(--hive-rule)] px-4 py-1.5 text-[11px] font-bold uppercase tracking-[0.1em] ${
+                        gIdx === 0 ? "bg-[#F2D38F] text-[#2C2210]" : "bg-[#C9D1BC] text-[#213022]"
+                      }`}
+                    >
+                      {getSydneyDayHeading(dayKey)}
+                    </div>
+                    <div className="divide-y divide-[var(--hive-rule-soft)]">
+                      {rows.map((item) => {
+                        const rowKey = `${item._type}-${item.id}`;
+                        const title = item.business_name ?? item.title ?? "Untitled";
+                        const wf = item.workflow_status ?? item.status;
+                        const emp = getDivisionAEmployeeForStatus(wf);
+                        const detailHref = `/${item._type === "event" ? "events" : item._type === "business" ? "businesses" : "offers"}/${item.id}`;
+                        const isExpanded = expandedLogKey === rowKey;
+                        const actionText =
+                          wf === "published"
+                            ? `Published “${title}” to Neighbourhood Voice.`
+                            : wf === "pending_human_review"
+                              ? `Submitted “${title}” for human review.`
+                              : wf === "needs_revision"
+                                ? `Flagged “${title}” for revision.`
+                                : wf === "rejected"
+                                  ? `Rejected “${title}”.`
+                                  : `Updated “${title}” (${wf.replaceAll("_", " ")}).`;
+
+                        return (
+                          <div key={rowKey}>
+                            <button
+                              type="button"
+                              onClick={() => setExpandedLogKey(isExpanded ? null : rowKey)}
+                              className="grid w-full grid-cols-[72px_92px_1fr_130px_140px_28px] items-center gap-3 px-4 py-3 text-left text-[13px] transition hover:bg-[#EFEADF]"
+                            >
+                              <span className="hive-mono text-[12px] text-[var(--hive-muted)]">
+                                {formatSocialTime(item.updated_at)}
+                              </span>
+                              <span className="inline-flex w-fit rounded-[3px] border border-[var(--hive-rule)] bg-[#E8E2D2] px-2 py-0.5 text-[11.5px] font-semibold text-[var(--hive-text)]">
+                                {emp}
+                              </span>
+                              <span className="truncate text-[var(--hive-text)]">{actionText}</span>
+                              <span className="hive-mono truncate text-[11px] uppercase text-[var(--hive-muted)]">
+                                {item._type}
+                              </span>
+                              <DispatchStatusLabel status={wf} />
+                              {isExpanded ? (
+                                <ChevronDown className="h-4 w-4 text-[var(--hive-muted)]" aria-hidden="true" />
+                              ) : (
+                                <ChevronRight className="h-4 w-4 text-[var(--hive-muted)]" aria-hidden="true" />
+                              )}
+                            </button>
+                            {isExpanded && (
+                              <div className="border-t border-[var(--hive-rule-soft)] bg-[#EBE5D6]/60 px-6 py-3 text-[11.5px] text-[#4C4E45]">
+                                <div className="flex flex-wrap items-center justify-between gap-2 pb-2">
+                                  <p className="hive-mono font-bold uppercase tracking-wider">Record metadata</p>
+                                  <Link href={detailHref} className="font-semibold text-[var(--hive-olive)] hover:underline">
+                                    Open {item._type} →
+                                  </Link>
+                                </div>
+                                <pre className="hive-mono overflow-x-auto whitespace-pre-wrap text-[11px]">
+                                  {JSON.stringify(
+                                    {
+                                      id: item.id,
+                                      type: item._type,
+                                      status: wf,
+                                      suburb: item.suburb ?? null,
+                                      updated_at: item.updated_at
+                                    },
+                                    null,
+                                    2
+                                  )}
+                                </pre>
+                              </div>
+                            )}
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
         ) : filtered.length === 0 ? (
           <DispatchEmptyState
             showTray

@@ -28,7 +28,8 @@ import { hiveHeaders } from "@/lib/hive/assets";
 import {
   formatDispatchDate,
   formatDispatchShortDate,
-  formatDispatchRelativeUpdated
+  formatDispatchRelativeUpdated,
+  isSydneyToday
 } from "@/lib/hive/status-mapping";
 import type { CanonicalContentType, UnifiedWorkflowStatus } from "@/modules/canonical/workflow-contract";
 
@@ -132,6 +133,7 @@ export function DispatchContentDirectory({
   const [search, setSearch] = useState("");
   const [suburbFilter, setSuburbFilter] = useState("all");
   const [groupFilter, setGroupFilter] = useState("all");
+  const [todayOnly, setTodayOnly] = useState(false);
   const [collapsedGroups, setCollapsedGroups] = useState<Record<string, boolean>>({});
 
   const realtimeKeys = useMemo(() => [["dispatch-dir", type]], [type]);
@@ -157,6 +159,7 @@ export function DispatchContentDirectory({
 
   const filteredItems = useMemo(() => {
     return items.filter((item) => {
+      if (todayOnly && !isSydneyToday(item.updated_at)) return false;
       if (suburbFilter !== "all" && item.suburb !== suburbFilter) return false;
       if (search.trim()) {
         const q = search.trim().toLowerCase();
@@ -167,7 +170,7 @@ export function DispatchContentDirectory({
       }
       return true;
     });
-  }, [items, search, suburbFilter, type]);
+  }, [items, search, suburbFilter, todayOnly, type]);
 
   const readyCount = groups[0] ? items.filter(groups[0].matches).length : 0;
   const prepCount = groups[1] ? items.filter(groups[1].matches).length : 0;
@@ -239,6 +242,19 @@ export function DispatchContentDirectory({
               <option key={s} value={s}>{s}</option>
             ))}
           </select>
+          <button
+            type="button"
+            aria-pressed={todayOnly}
+            onClick={() => setTodayOnly((v) => !v)}
+            className={`inline-flex h-9 items-center gap-1.5 rounded-[4px] border px-3 text-xs font-semibold transition ${
+              todayOnly
+                ? "border-[var(--hive-olive)] bg-[var(--hive-olive)] text-[#F5F0E5]"
+                : "border-[var(--hive-rule)] bg-[var(--hive-paper-light)] text-[var(--hive-text)] hover:bg-[#EDE6D8]"
+            }`}
+          >
+            <Calendar className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>Today only</span>
+          </button>
           <div className="relative min-w-[200px] flex-1 max-w-xs">
             <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[var(--hive-muted)]" />
             <input

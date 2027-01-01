@@ -181,7 +181,31 @@ export function isSafeHttpsUrl(raw: string | null | undefined): boolean {
 // JSONB Shape Interfaces
 // ============================================================================
 
+export interface CampaignDeliverableConfig {
+  key: string;
+  format:
+    | "individual"
+    | "themed_guide"
+    | "weekend_planner"
+    | "magazine_promotion"
+    | "local_offers"
+    | "featured_events"
+    | "daily_planner"
+    | "business_spotlight";
+  quantity: number;
+  theme?: string;
+  template_id?: string | null;
+  records_per_post?: { min: number; max: number };
+  selection_mode?: "automatic" | "manual" | "hybrid";
+  preferences?: Record<string, string | number | boolean | string[]>;
+}
+
 export interface CampaignRequirements {
+  // Editorial planning fields (all optional for full legacy backward compatibility)
+  content_mode?: "individual" | "curated" | "mixed";
+  selection_mode?: "automatic" | "manual" | "hybrid";
+  deliverables?: CampaignDeliverableConfig[];
+  // Legacy individual-post fields (preserved unchanged)
   event_posts?: number;
   business_posts?: number;
   offer_posts?: number;
@@ -430,7 +454,35 @@ export const mediaItemSchema = z.object({
   platforms: z.array(z.enum(CAMPAIGN_PLATFORMS)).optional()
 });
 
+export const campaignDeliverableConfigSchema = z.object({
+  key: z.string().trim().min(1).max(80),
+  format: z.enum([
+    "individual",
+    "themed_guide",
+    "weekend_planner",
+    "magazine_promotion",
+    "local_offers",
+    "featured_events",
+    "daily_planner",
+    "business_spotlight"
+  ]),
+  quantity: z.number().int().min(1).max(20),
+  theme: z.string().trim().max(240).optional(),
+  template_id: z.string().trim().max(20).nullable().optional(),
+  records_per_post: z
+    .object({
+      min: z.number().int().min(1).max(20),
+      max: z.number().int().min(1).max(20)
+    })
+    .optional(),
+  selection_mode: z.enum(["automatic", "manual", "hybrid"]).optional(),
+  preferences: z.record(z.union([z.string(), z.number(), z.boolean(), z.array(z.string())])).optional()
+});
+
 export const campaignRequirementsSchema = z.object({
+  content_mode: z.enum(["individual", "curated", "mixed"]).optional(),
+  selection_mode: z.enum(["automatic", "manual", "hybrid"]).optional(),
+  deliverables: z.array(campaignDeliverableConfigSchema).max(20).optional(),
   event_posts: z.number().int().min(0).max(50).optional(),
   business_posts: z.number().int().min(0).max(50).optional(),
   offer_posts: z.number().int().min(0).max(50).optional(),
@@ -611,6 +663,9 @@ export function countRequestedDeliverables(
 ): number {
   if (campaignType === "newsletter") {
     return req.newsletter_editions && req.newsletter_editions > 0 ? req.newsletter_editions : 1;
+  }
+  if (req.deliverables && req.deliverables.length > 0) {
+    return req.deliverables.reduce((sum, d) => sum + (d.quantity ?? 0), 0);
   }
   return (req.event_posts ?? 0) + (req.business_posts ?? 0) + (req.offer_posts ?? 0);
 }

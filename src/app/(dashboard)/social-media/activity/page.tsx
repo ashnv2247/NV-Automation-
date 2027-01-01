@@ -14,11 +14,13 @@ import {
   humanizeActivityAction
 } from "@/components/hive/social-media/shared/social-ui";
 import { socialAssets } from "@/lib/hive/social-media-assets";
+import { isSydneyToday } from "@/lib/hive/status-mapping";
 import type { DivBActivityLogRecord, DivBEmployeeRecord } from "@/types/division-b";
 
 export default function SocialMediaActivityPage() {
   const [employeeFilter, setEmployeeFilter] = useState("all");
   const [statusFilter, setStatusFilter] = useState("all");
+  const [todayOnly, setTodayOnly] = useState(false);
   const [search, setSearch] = useState("");
   const [expandedId, setExpandedId] = useState<string | null>(null);
 
@@ -50,6 +52,7 @@ export default function SocialMediaActivityPage() {
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
     return (data?.logs ?? []).filter((log) => {
+      if (todayOnly && !isSydneyToday(log.created_at)) return false;
       if (employeeFilter !== "all" && log.employee_id !== employeeFilter) return false;
       if (statusFilter !== "all" && log.status !== statusFilter) return false;
       if (q) {
@@ -58,7 +61,7 @@ export default function SocialMediaActivityPage() {
       }
       return true;
     });
-  }, [data, employeeFilter, statusFilter, search]);
+  }, [data, employeeFilter, statusFilter, todayOnly, search]);
 
   const grouped = useMemo(() => {
     const map = new Map<string, DivBActivityLogRecord[]>();
@@ -145,6 +148,19 @@ export default function SocialMediaActivityPage() {
             <option value="failed">Failed</option>
             <option value="info">Info</option>
           </select>
+
+          <button
+            type="button"
+            aria-pressed={todayOnly}
+            onClick={() => setTodayOnly((v) => !v)}
+            className={`inline-flex h-9 items-center gap-1.5 rounded-[4px] border px-3 text-[12.5px] font-semibold transition ${
+              todayOnly
+                ? "border-[#405747] bg-[#405747] text-[#F5F1E5]"
+                : "border-[#C9C3B4] bg-[#F5F1E5] text-[#22251F] hover:bg-[#EAE3D2]"
+            }`}
+          >
+            <span>Today only</span>
+          </button>
 
           <div className="relative min-w-[200px] flex-1 sm:max-w-xs">
             <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#66685E]" aria-hidden="true" />

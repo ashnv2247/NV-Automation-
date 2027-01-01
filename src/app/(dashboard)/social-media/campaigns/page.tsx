@@ -14,6 +14,7 @@ import {
   SocialStatusPill
 } from "@/components/hive/social-media/shared/social-ui";
 import { socialAssets } from "@/lib/hive/social-media-assets";
+import { isSydneyToday } from "@/lib/hive/status-mapping";
 import {
   countRequestedDeliverables,
   formatSydneyDate,
@@ -22,6 +23,7 @@ import {
 
 export default function SocialMediaCampaignsPage() {
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [todayOnly, setTodayOnly] = useState(false);
 
   const { data, isLoading, error, refetch } = useQuery<{ campaigns: DivBCampaignRecord[] }>({
     queryKey: ["social-media-campaigns"],
@@ -35,7 +37,7 @@ export default function SocialMediaCampaignsPage() {
     }
   });
 
-  const campaigns = data?.campaigns ?? [];
+  const campaigns = (data?.campaigns ?? []).filter((c) => !todayOnly || isSydneyToday(c.created_at) || isSydneyToday(c.updated_at));
   const draftGroup = campaigns.filter((c) => c.status === "draft");
   const pausedGroup = campaigns.filter((c) => c.status === "paused");
   const activeGroup = campaigns.filter((c) => c.status === "active");
@@ -63,10 +65,25 @@ export default function SocialMediaCampaignsPage() {
           eyebrow="Social Media"
           title="Campaigns"
           right={
-            <Link href="/division-b/campaigns/new" className="hive-btn-amber !min-h-[40px] !px-4">
-              <FileEdit className="h-4 w-4" aria-hidden="true" />
-              <span>New campaign</span>
-            </Link>
+            <div className="flex items-center gap-2.5">
+              <button
+                type="button"
+                aria-pressed={todayOnly}
+                onClick={() => setTodayOnly((v) => !v)}
+                className={`inline-flex h-10 items-center gap-1.5 rounded-[4px] border px-3 text-[12.5px] font-semibold transition ${
+                  todayOnly
+                    ? "border-[#405747] bg-[#405747] text-[#F5F1E5]"
+                    : "border-[#C9C3B4] bg-[#F5F1E5] text-[#22251F] hover:bg-[#EAE3D2]"
+                }`}
+              >
+                <CalendarDays className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Today only</span>
+              </button>
+              <Link href="/division-b/campaigns/new" className="hive-btn-amber !min-h-[40px] !px-4">
+                <FileEdit className="h-4 w-4" aria-hidden="true" />
+                <span>New campaign</span>
+              </Link>
+            </div>
           }
         />
 

@@ -199,8 +199,8 @@ export default function CampaignRunDetailPage({
                 </tr>
               </thead>
               <tbody className="divide-y">
-                {plan.deliverables.map((d) => (
-                  <tr key={d.id}>
+                {plan.deliverables.map((d, idx) => (
+                  <tr key={`${d.id ?? d.type}-${idx}`}>
                     <td className="px-3.5 py-2.5 font-medium">{d.title ?? d.id}</td>
                     <td className="px-3.5 py-2.5 capitalize text-xs">{d.type}</td>
                     <td className="px-3.5 py-2.5 text-xs text-muted-foreground">

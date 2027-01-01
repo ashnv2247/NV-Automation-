@@ -207,6 +207,15 @@ export function formatDispatchBannerDate(date = new Date()): string {
     .replaceAll(",", "");
 }
 
+export function isSydneyToday(iso?: string | null): boolean {
+  if (!iso) return false;
+  const dt = new Date(iso);
+  if (Number.isNaN(dt.getTime())) return false;
+  const todayKey = new Date().toLocaleDateString("en-CA", { timeZone: "Australia/Sydney" });
+  const itemKey = dt.toLocaleDateString("en-CA", { timeZone: "Australia/Sydney" });
+  return itemKey === todayKey;
+}
+
 export function formatDispatchRelativeUpdated(iso?: string | null): string {
   if (!iso) return "—";
   const dt = new Date(iso);

@@ -23,9 +23,19 @@ import {
   Users,
   X
 } from "lucide-react";
+import {
+  CONTENT_FORMAT_REGISTRY,
+  CONTENT_MODES,
+  SELECTION_MODES,
+  getCompatibleFormats,
+  getTemplateBadgeLabel,
+  type ContentFormat,
+  type ContentMode,
+  type SelectionMode
+} from "@/lib/division-b/content-formats";
 import { socialAssets } from "@/lib/hive/social-media-assets";
 import {
-  countRequestedDeliverables,
+  type CampaignDeliverableConfig,
   type CampaignPlatform,
   type CampaignType,
   type DivBCampaignRecord,
@@ -115,6 +125,24 @@ export function CampaignForm({ mode, initial }: CampaignFormProps) {
   const [platforms, setPlatforms] = useState<CampaignPlatform[]>(
     initial?.platforms ?? (initial?.campaign_type === "newsletter" ? ["newsletter"] : ["facebook", "instagram"])
   );
+  const [contentMode, setContentMode] = useState<ContentMode>(
+    initial?.requirements?.content_mode ?? "individual"
+  );
+  const [selectionMode, setSelectionMode] = useState<SelectionMode>(
+    initial?.requirements?.selection_mode ?? "automatic"
+  );
+  const [editorialDeliverables, setEditorialDeliverables] = useState<CampaignDeliverableConfig[]>(
+    initial?.requirements?.deliverables ?? [
+      {
+        key: "themed-guide-1",
+        format: "themed_guide",
+        quantity: 1,
+        theme: "",
+        template_id: "T03",
+        records_per_post: { min: 3, max: 6 }
+      }
+    ]
+  );
   const [eventPosts, setEventPosts] = useState(initial?.requirements?.event_posts ?? 3);
   const [businessPosts, setBusinessPosts] = useState(initial?.requirements?.business_posts ?? 2);
   const [offerPosts, setOfferPosts] = useState(initial?.requirements?.offer_posts ?? 1);
@@ -187,6 +215,40 @@ export function CampaignForm({ mode, initial }: CampaignFormProps) {
     return Math.max(min, Math.min(max, Math.round(val)));
   }
 
+  function addDeliverable(format: ContentFormat = "themed_guide") {
+    const meta = CONTENT_FORMAT_REGISTRY[format];
+    setEditorialDeliverables((prev) => [
+      ...prev,
+      {
+        key: `${format}-${prev.length + 1}`,
+        format,
+        quantity: 1,
+        theme: "",
+        template_id: meta.templateId,
+        records_per_post: { min: meta.minRecords, max: meta.maxRecords }
+      }
+    ]);
+  }
+
+  function updateDeliverable(index: number, patch: Partial<CampaignDeliverableConfig>) {
+    setEditorialDeliverables((prev) =>
+      prev.map((d, i) => {
+        if (i !== index) return d;
+        const next = { ...d, ...patch };
+        if (patch.format) {
+          const meta = CONTENT_FORMAT_REGISTRY[patch.format];
+          next.template_id = meta.templateId;
+          next.records_per_post = { min: meta.minRecords, max: meta.maxRecords };
+        }
+        return next;
+      })
+    );
+  }
+
+  function removeDeliverable(index: number) {
+    setEditorialDeliverables((prev) => prev.filter((_, i) => i !== index));
+  }
+
   const requirements =
     campaignType === "newsletter"
       ? {
@@ -198,9 +260,12 @@ export function CampaignForm({ mode, initial }: CampaignFormProps) {
           sections: ["introduction", "events", "businesses", "offers"]
         }
       : {
-          event_posts: eventPosts,
-          business_posts: businessPosts,
-          offer_posts: offerPosts,
+          content_mode: contentMode,
+          selection_mode: selectionMode,
+          deliverables: contentMode === "individual" ? undefined : editorialDeliverables,
+          event_posts: contentMode === "curated" ? 0 : eventPosts,
+          business_posts: contentMode === "curated" ? 0 : businessPosts,
+          offer_posts: contentMode === "curated" ? 0 : offerPosts,
           suburbs,
           tone: tone.trim() || undefined,
           target_audience: targetAudience.trim() || undefined,
@@ -211,8 +276,12 @@ export function CampaignForm({ mode, initial }: CampaignFormProps) {
           }
         };
 
-  const totalSocial = eventPosts + businessPosts + offerPosts;
-  const totalDeliverables = countRequestedDeliverables(campaignType, requirements);
+  const totalSocial =
+    (contentMode === "curated" ? 0 : eventPosts + businessPosts + offerPosts) +
+    (contentMode === "individual"
+      ? 0
+      : editorialDeliverables.reduce((sum, d) => sum + d.quantity, 0));
+  const totalDeliverables = campaignType === "newsletter" ? newsletterEditions : totalSocial;
 
   function goNext() {
     setError(null);
@@ -513,6 +582,166 @@ export function CampaignForm({ mode, initial }: CampaignFormProps) {
 
               {campaignType === "social" ? (
                 <>
+                  {/* Campaign Content Mode */}
+                  <div className="space-y-2.5">
+                    <p className="text-[14px] font-semibold text-[#212A24]">Campaign content mode</p>
+                    <div className="grid gap-3 sm:grid-cols-3" role="radiogroup" aria-label="Campaign content mode">
+                      {CONTENT_MODES.map((m) => {
+                        const active = contentMode === m;
+                        const label =
+                          m === "individual"
+                            ? "Individual posts"
+                            : m === "curated"
+                              ? "Curated editorial"
+                              : "Mixed campaign";
+                        const desc =
+                          m === "individual"
+                            ? "One source record per post."
+                            : m === "curated"
+                              ? "Combine records into guides."
+                              : "Both individual & guides.";
+                        return (
+                          <button
+                            key={m}
+                            type="button"
+                            role="radio"
+                            aria-checked={active}
+                            onClick={() => setContentMode(m)}
+                            className={`rounded-[12px] border-2 p-3 text-left transition ${
+                              active
+                                ? "border-[#173F2D] bg-[#DDE7D9]/40"
+                                : "border-[#DADFD6] bg-[#FFFEFA] hover:bg-[#F8F5EE]"
+                            }`}
+                          >
+                            <p className="text-[13.5px] font-bold text-[#212A24]">{label}</p>
+                            <p className="mt-0.5 text-[11.5px] text-[#667069]">{desc}</p>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  {/* Source Selection Mode */}
+                  <div className="space-y-2">
+                    <p className="text-[13.5px] font-semibold text-[#212A24]">Source selection</p>
+                    <div className="flex flex-wrap gap-2">
+                      {SELECTION_MODES.map((sm) => (
+                        <button
+                          key={sm}
+                          type="button"
+                          onClick={() => setSelectionMode(sm)}
+                          className={`rounded-full border px-3.5 py-1.5 text-[12px] font-semibold transition ${
+                            selectionMode === sm
+                              ? "border-[#173F2D] bg-[#173F2D] text-[#F8F5EE]"
+                              : "border-[#DADFD6] bg-[#FFFEFA] text-[#42604C] hover:bg-[#F8F5EE]"
+                          }`}
+                        >
+                          {sm === "automatic" ? "AI curated" : sm === "manual" ? "Manual selection" : "Hybrid selection"}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  {/* Curated Editorial Deliverables Builder (curated / mixed) */}
+                  {contentMode !== "individual" && (
+                    <div className="space-y-3 rounded-[14px] border border-[#DADFD6] bg-[#F8F5EE] p-4">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div>
+                          <p className="text-[14px] font-semibold text-[#212A24]">Curated editorial deliverables</p>
+                          <p className="text-[12px] text-[#667069]">
+                            Each guide combines multiple verified records into one coordinated publication.
+                          </p>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => addDeliverable("themed_guide")}
+                          className="inline-flex h-8 items-center gap-1.5 rounded-[8px] border border-[#173F2D]/40 bg-[#FFFEFA] px-3 text-[12px] font-semibold text-[#173F2D] hover:bg-[#DDE7D9]"
+                        >
+                          <Plus className="h-3.5 w-3.5" aria-hidden="true" /> Add guide
+                        </button>
+                      </div>
+
+                      {editorialDeliverables.length === 0 ? (
+                        <p className="py-3 text-center text-xs text-[#667069]">
+                          No curated guides added yet. Click &ldquo;Add guide&rdquo; above.
+                        </p>
+                      ) : (
+                        <div className="space-y-2.5">
+                          {editorialDeliverables.map((item, idx) => {
+                            const meta = CONTENT_FORMAT_REGISTRY[item.format];
+                            const formats = getCompatibleFormats("curated");
+                            return (
+                              <div
+                                key={`${item.key}-${idx}`}
+                                className="grid gap-2.5 rounded-[10px] border border-[#DADFD6] bg-[#FFFEFA] p-3 sm:grid-cols-[1fr_92px_auto] sm:items-start"
+                              >
+                                <div className="space-y-2">
+                                  <div className="flex flex-wrap items-center gap-2">
+                                    <select
+                                      aria-label="Content format"
+                                      value={item.format}
+                                      onChange={(e) => updateDeliverable(idx, { format: e.target.value as ContentFormat })}
+                                      className="h-9 rounded-[8px] border border-[#DADFD6] bg-[#F8F5EE]/60 px-2.5 text-[13px] font-semibold text-[#212A24]"
+                                    >
+                                      {formats.map((f) => (
+                                        <option key={f.id} value={f.id}>{f.label}</option>
+                                      ))}
+                                    </select>
+                                    <span
+                                      className={`rounded-full px-2.5 py-0.5 text-[10.5px] font-semibold ${
+                                        meta.templateStatus === "needs_approval"
+                                          ? "bg-[#FBF4E4] text-[#7D5714] border border-[#D8A64B]/50"
+                                          : "bg-[#DDE7D9] text-[#173F2D]"
+                                      }`}
+                                    >
+                                      {getTemplateBadgeLabel(meta)}
+                                    </span>
+                                  </div>
+                                  <input
+                                    value={item.theme ?? ""}
+                                    onChange={(e) => updateDeliverable(idx, { theme: e.target.value })}
+                                    placeholder={meta.defaultThemePlaceholder}
+                                    className="h-9 w-full rounded-[8px] border border-[#DADFD6] bg-[#FFFEFA] px-3 text-[12.5px]"
+                                  />
+                                </div>
+                                <div className="flex items-center gap-1.5">
+                                  <button
+                                    type="button"
+                                    aria-label="Decrease guide quantity"
+                                    onClick={() => updateDeliverable(idx, { quantity: clampQty(item.quantity - 1, 1, 10) })}
+                                    className="grid h-9 w-8 place-items-center rounded-[6px] border border-[#DADFD6] bg-[#F8F5EE]"
+                                  >
+                                    <Minus className="h-3.5 w-3.5" aria-hidden="true" />
+                                  </button>
+                                  <span className="hive-mono w-6 text-center text-[15px] font-bold text-[#173F2D]">
+                                    {item.quantity}
+                                  </span>
+                                  <button
+                                    type="button"
+                                    aria-label="Increase guide quantity"
+                                    onClick={() => updateDeliverable(idx, { quantity: clampQty(item.quantity + 1, 1, 10) })}
+                                    className="grid h-9 w-8 place-items-center rounded-[6px] border border-[#DADFD6] bg-[#F8F5EE]"
+                                  >
+                                    <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                                  </button>
+                                </div>
+                                <button
+                                  type="button"
+                                  aria-label="Remove guide"
+                                  onClick={() => removeDeliverable(idx)}
+                                  className="grid h-9 w-9 place-items-center rounded-[6px] text-[#8C2F2F] hover:bg-[#F9ECEC]"
+                                >
+                                  <X className="h-4 w-4" aria-hidden="true" />
+                                </button>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      )}
+                    </div>
+                  )}
+
+                  {contentMode !== "curated" && (
                   <div className="grid gap-4 sm:grid-cols-3">
                     {[
                       {
@@ -586,6 +815,7 @@ export function CampaignForm({ mode, initial }: CampaignFormProps) {
                       );
                     })}
                   </div>
+                  )}
 
                   {/* Dynamic Deliverables Distribution Bar */}
                   <div className="rounded-[14px] border border-[#DADFD6] bg-[#F8F5EE] p-4 space-y-3">

@@ -15,6 +15,7 @@ import {
   formatSocialTime
 } from "@/components/hive/social-media/shared/social-ui";
 import { socialAssets } from "@/lib/hive/social-media-assets";
+import { isSydneyToday } from "@/lib/hive/status-mapping";
 import {
   formatSydneyDate,
   isSafeHttpsUrl,
@@ -25,6 +26,8 @@ export default function SocialMediaContentStudioPage() {
   const queryClient = useQueryClient();
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [mode, setMode] = useState<"edit" | "preview">("edit");
+  const [pageIdx, setPageIdx] = useState(0);
+  const [todayOnly, setTodayOnly] = useState(false);
   const [feedback, setFeedback] = useState("");
   const [actionError, setActionError] = useState<string | null>(null);
 
@@ -40,7 +43,7 @@ export default function SocialMediaContentStudioPage() {
     }
   });
 
-  const posts = data?.posts ?? [];
+  const posts = (data?.posts ?? []).filter((p) => !todayOnly || isSydneyToday(p.created_at) || isSydneyToday(p.updated_at));
   const draftPosts = posts.filter((p) => p.status === "pending" || p.status === "preparing" || p.status === "needs_revision");
   const awaitingPosts = posts.filter((p) => p.status === "pending_review");
   const approvedPosts = posts.filter((p) => p.status === "approved" || p.status === "published");
@@ -58,8 +61,9 @@ export default function SocialMediaContentStudioPage() {
     activePost?.captions?.instagram?.caption ??
     activePost?.captions?.facebook?.caption ??
     "";
-  const activeImage =
-    activePost?.media?.[0]?.url && isSafeHttpsUrl(activePost.media[0].url) ? activePost.media[0].url : null;
+  const mediaItems = (activePost?.media ?? []).filter((m) => isSafeHttpsUrl(m.url));
+  const safePageIdx = mediaItems.length > 0 ? Math.min(pageIdx, mediaItems.length - 1) : 0;
+  const activeImage = mediaItems[safePageIdx]?.url ?? null;
 
   const reviewMutation = useMutation({
     mutationFn: async (decision: "approved" | "changes_requested") => {
@@ -107,12 +111,27 @@ export default function SocialMediaContentStudioPage() {
           title="Content Studio"
           description="Prepare social content for review and approval."
           right={
-            <div className="flex items-center gap-2 border-l border-[#C9C3B4] pl-4 text-xs text-[#4F5148]">
-              <span className="hive-mono text-[10px] font-bold uppercase tracking-[0.12em]">Prepared by</span>
-              <span className="inline-flex items-center gap-1.5 font-semibold text-[#22251F]">
-                <User className="h-3.5 w-3.5" aria-hidden="true" />
-                Lisa
-              </span>
+            <div className="flex items-center gap-3">
+              <button
+                type="button"
+                aria-pressed={todayOnly}
+                onClick={() => setTodayOnly((v) => !v)}
+                className={`inline-flex h-9 items-center gap-1.5 rounded-[4px] border px-3 text-[12px] font-semibold transition ${
+                  todayOnly
+                    ? "border-[#405747] bg-[#405747] text-[#F5F1E5]"
+                    : "border-[#C9C3B4] bg-[#F5F1E5] text-[#22251F] hover:bg-[#EAE3D2]"
+                }`}
+              >
+                <CalendarDays className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Today only</span>
+              </button>
+              <div className="flex items-center gap-2 border-l border-[#C9C3B4] pl-4 text-xs text-[#4F5148]">
+                <span className="hive-mono text-[10px] font-bold uppercase tracking-[0.12em]">Prepared by</span>
+                <span className="inline-flex items-center gap-1.5 font-semibold text-[#22251F]">
+                  <User className="h-3.5 w-3.5" aria-hidden="true" />
+                  Lisa
+                </span>
+              </div>
             </div>
           }
         />
@@ -165,6 +184,7 @@ export default function SocialMediaContentStudioPage() {
                             type="button"
                             onClick={() => {
                               setSelectedId(post.id);
+                              setPageIdx(0);
                               setActionError(null);
                             }}
                             className={`flex w-full items-center gap-2.5 px-3 py-2 text-left transition ${
@@ -244,9 +264,13 @@ export default function SocialMediaContentStudioPage() {
                     {mode === "edit" ? (
                       <div className="grid gap-5 md:grid-cols-12">
                         <div className="md:col-span-6">
-                          <div className="grid aspect-[4/3] w-full place-items-center overflow-hidden rounded-[3px] border border-[#D4CEBD] bg-[#E5DFCE]">
+                          <div className="grid max-h-[520px] min-h-[260px] w-full place-items-center overflow-hidden rounded-[3px] border border-[#D4CEBD] bg-[#F5F1E5] p-1">
                             {activeImage ? (
-                              <img src={activeImage} alt={activePost.title ?? "Post media"} className="h-full w-full object-cover" />
+                              <img
+                                src={activeImage}
+                                alt={activePost.title ?? "Post media"}
+                                className="block max-h-[500px] w-full object-contain"
+                              />
                             ) : (
                               <div className="text-center text-xs text-[#66685E]">
                                 <ImageOff className="mx-auto mb-1 h-6 w-6 opacity-50" aria-hidden="true" />
@@ -292,7 +316,7 @@ export default function SocialMediaContentStudioPage() {
                         </div>
                       </div>
                     ) : (
-                      <div className="mx-auto max-w-md overflow-hidden rounded-[6px] border border-[#C9C3B4] bg-white shadow-sm">
+                      <div className="mx-auto max-w-lg overflow-hidden rounded-[6px] border border-[#C9C3B4] bg-white shadow-sm">
                         <div className="flex items-center justify-between border-b border-[#EAE5D8] px-3.5 py-2.5">
                           <span className="inline-flex items-center gap-2 text-xs font-semibold text-[#22251F]">
                             <PlatformIcon platform={activePlatform} className="h-4 w-4" />
@@ -300,18 +324,52 @@ export default function SocialMediaContentStudioPage() {
                           </span>
                           <span className="hive-mono text-[10px] uppercase text-[#66685E]">Preview only</span>
                         </div>
-                        <div className="aspect-[4/3] bg-[#EAE5D8]">
+                        <div className="relative grid min-h-[240px] w-full place-items-center bg-[#F6F1E6]">
                           {activeImage ? (
-                            <img src={activeImage} alt="" className="h-full w-full object-cover" />
+                            <img
+                              src={activeImage}
+                              alt={activePost.title ?? "Post preview"}
+                              className="block max-h-[640px] w-full object-contain"
+                            />
                           ) : (
-                            <div className="grid h-full w-full place-items-center text-xs text-[#66685E]">No media</div>
+                            <div className="grid h-full w-full place-items-center py-12 text-xs text-[#66685E]">No media</div>
+                          )}
+                          {mediaItems.length > 1 && (
+                            <div className="absolute bottom-2.5 right-2.5 flex items-center gap-1.5 rounded-full border border-[#C9C3B4] bg-[#F5F1E5]/95 px-2 py-1 text-[11px] font-semibold text-[#22251F] shadow-sm">
+                              <button
+                                type="button"
+                                disabled={safePageIdx === 0}
+                                onClick={() => setPageIdx((i) => Math.max(0, i - 1))}
+                                className="px-1 disabled:opacity-40"
+                                aria-label="Previous page"
+                              >
+                                ‹
+                              </button>
+                              <span className="hive-mono">
+                                {safePageIdx + 1} / {mediaItems.length}
+                              </span>
+                              <button
+                                type="button"
+                                disabled={safePageIdx >= mediaItems.length - 1}
+                                onClick={() => setPageIdx((i) => Math.min(mediaItems.length - 1, i + 1))}
+                                className="px-1 disabled:opacity-40"
+                                aria-label="Next page"
+                              >
+                                ›
+                              </button>
+                            </div>
                           )}
                         </div>
-                        <div className="space-y-1.5 p-3.5 text-[13px] leading-snug text-[#22251F]">
-                          <p>
+                        <div className="space-y-2 p-4 text-[13px] leading-relaxed text-[#22251F]">
+                          <p className="whitespace-pre-wrap">
                             <strong className="mr-1.5">neighbourhoodvoice</strong>
                             {activeCaption || "Caption not generated yet."}
                           </p>
+                          {activePost.hashtags?.length > 0 && (
+                            <p className="text-[12px] font-medium text-[#405747]">
+                              {activePost.hashtags.map((t) => `#${t.replace(/^#/, "")}`).join(" ")}
+                            </p>
+                          )}
                         </div>
                       </div>
                     )}
