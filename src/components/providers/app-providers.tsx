@@ -27,7 +27,8 @@ export function AppProviders({ children }: { children: React.ReactNode }) {
       new QueryClient({
         defaultOptions: {
           queries: {
-            staleTime: 10_000,
+            // Keep business data fresh & authoritative; rely on in-flight deduplication only
+            staleTime: 0,
             refetchOnWindowFocus: false
           }
         }

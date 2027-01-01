@@ -24,12 +24,16 @@ export async function GET(request: Request) {
     const actor = await getActiveHumanOperator(request);
     const sb = getSupabaseAdmin();
 
-    // Detect whether authoritative `workflow_status` column exists yet on live DB
+    // Explicit narrow column projections (avoids transferring heavy descriptions/raw payloads for summary counts)
+    const eventCols = "id, title, suburb, status, preparation_status, is_published, last_publish_error, review_notes, updated_at";
+    const businessCols = "id, business_name, suburb, status, preparation_status, is_published, last_publish_error, review_notes, updated_at";
+    const offerCols = "id, title, suburb, status, preparation_status, is_published, last_publish_error, review_notes, updated_at";
+
     const [eventsRes, businessesRes, offersRes, leadsRes, contactsRes, campaignsRes, readyCampaignsRes] =
       await Promise.all([
-        sb.from("events").select("*").order("updated_at", { ascending: false }).limit(1000),
-        sb.from("businesses").select("*").order("updated_at", { ascending: false }).limit(1000),
-        sb.from("offers").select("*").order("updated_at", { ascending: false }).limit(1000),
+        sb.from("events").select(eventCols).order("updated_at", { ascending: false }).limit(1000),
+        sb.from("businesses").select(businessCols).order("updated_at", { ascending: false }).limit(1000),
+        sb.from("offers").select(offerCols).order("updated_at", { ascending: false }).limit(1000),
         sb.from("outreach_leads").select("id", { count: "exact", head: true }).is("archived_at", null),
         sb.from("outreach_contacts").select("id", { count: "exact", head: true }).is("archived_at", null),
         sb.from("outreach_campaigns").select("id", { count: "exact", head: true }).is("archived_at", null),

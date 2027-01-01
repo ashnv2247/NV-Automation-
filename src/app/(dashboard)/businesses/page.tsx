@@ -1,11 +1,12 @@
-import { DispatchContentDirectory, DISPATCH_HEADERS_BY_TYPE } from "@/components/dispatch/records/DispatchContentDirectory";
+import { DispatchContentDirectory } from "@/components/dispatch/records/DispatchContentDirectory";
+import { hiveHeaders } from "@/lib/hive/assets";
 
 export default function BusinessesPage() {
   return (
     <DispatchContentDirectory
       type="business"
       title="Businesses"
-      headerImage={DISPATCH_HEADERS_BY_TYPE.business}
+      headerImage={hiveHeaders.businesses}
     />
   );
 }

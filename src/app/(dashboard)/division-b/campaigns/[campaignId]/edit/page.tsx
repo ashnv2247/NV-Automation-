@@ -25,14 +25,19 @@ export default function EditCampaignPage({
   }
 
   return (
-    <div className="mx-auto max-w-4xl space-y-6">
+    <div className="mx-auto max-w-[1280px] space-y-6">
       <div>
-        <Link href={`/division-b/campaigns/${campaignId}`} className="inline-flex items-center gap-1.5 text-xs font-medium text-muted-foreground hover:text-foreground">
-          <ArrowLeft className="h-3.5 w-3.5" /> Back to campaign
+        <Link
+          href={`/division-b/campaigns/${campaignId}`}
+          className="inline-flex items-center gap-1.5 text-[12.5px] font-semibold text-[#42604C] hover:text-[#173F2D]"
+        >
+          <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" /> Back to campaign
         </Link>
-        <h1 className="font-editorial mt-2 text-3xl font-medium">Edit Campaign</h1>
-        <p className="mt-1 text-sm text-muted-foreground">
-          Changes apply to future runs only. Existing runs keep their immutable snapshot.
+        <h1 className="hive-serif mt-2 text-[clamp(1.9rem,2.6vw,2.35rem)] font-bold tracking-[-0.02em] text-[#212A24]">
+          Edit campaign
+        </h1>
+        <p className="mt-1 text-[14px] text-[#667069]">
+          Updates apply to future runs only. Previous runs stay as originally approved.
         </p>
       </div>
       <CampaignForm mode="edit" initial={data.campaign} />

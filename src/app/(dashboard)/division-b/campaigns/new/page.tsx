@@ -4,14 +4,19 @@ import { CampaignForm } from "@/components/division-b/campaign-form";
 
 export default function NewCampaignPage() {
   return (
-    <div className="mx-auto max-w-4xl space-y-6">
+    <div className="mx-auto max-w-[1280px] space-y-6">
       <div>
-        <Link href="/division-b/campaigns" className="inline-flex items-center gap-1.5 text-xs font-medium text-muted-foreground hover:text-foreground">
-          <ArrowLeft className="h-3.5 w-3.5" /> Back to campaigns
+        <Link
+          href="/social-media/campaigns"
+          className="inline-flex items-center gap-1.5 text-[12.5px] font-semibold text-[#42604C] hover:text-[#173F2D]"
+        >
+          <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" /> Back to campaigns
         </Link>
-        <h1 className="font-editorial mt-2 text-3xl font-medium">New Campaign</h1>
-        <p className="mt-1 text-sm text-muted-foreground">
-          Define requirements once. Each run saves an immutable snapshot for Harper or Olivia.
+        <h1 className="hive-serif mt-2 text-[clamp(1.9rem,2.6vw,2.35rem)] font-bold tracking-[-0.02em] text-[#212A24]">
+          Create a campaign
+        </h1>
+        <p className="mt-1 text-[14px] text-[#667069]">
+          Define what your AI team should create for each campaign run.
         </p>
       </div>
       <CampaignForm mode="create" />

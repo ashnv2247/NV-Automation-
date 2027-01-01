@@ -148,7 +148,11 @@ export async function listReviewBatches(
 
   const [batchesRes, decisionsRes, eventsRes, businessesRes, offersRes, magazinesRes] = await Promise.all([
     sb.from("review_batches").select("*").order("created_at", { ascending: false }).limit(200),
-    sb.from("review_decisions").select("*"),
+    sb
+      .from("review_decisions")
+      .select(
+        "id, batch_id, content_type, record_id, decision, reviewed_version, reviewer_id, reviewer_name, rejection_reason, review_notes, reviewed_at, updated_at"
+      ),
     sb.from("events").select("id, batch_id, status, preparation_status, is_published, last_publish_error, permanent_image_url, image_url, published_at, title, suburb"),
     sb.from("businesses").select("id, batch_id, status, preparation_status, is_published, last_publish_error, permanent_image_url, image_url, published_at, business_name, suburb"),
     sb.from("offers").select("id, batch_id, status, preparation_status, is_published, last_publish_error, permanent_image_url, image_url, published_at, title, suburb"),

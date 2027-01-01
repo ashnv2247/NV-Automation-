@@ -153,7 +153,7 @@ export default function ActivityLogbookPage() {
         </div>
 
         <p className="text-xs text-[var(--hive-muted)]">
-          Website &amp; Content entries are derived from latest record updates (since legacy <code className="hive-mono">public.audit_logs</code> was retired). Division B entries stream from immutable <code className="hive-mono">social_media.activity_logs</code> once migrated.
+          Website &amp; Content entries are derived from latest record updates (since legacy <code className="hive-mono">public.audit_logs</code> was retired). Social Media entries stream directly from immutable <code className="hive-mono">social_media.activity_logs</code>.
         </p>
 
         {error && (

@@ -1,11 +1,12 @@
-import { DispatchContentDirectory, DISPATCH_HEADERS_BY_TYPE } from "@/components/dispatch/records/DispatchContentDirectory";
+import { DispatchContentDirectory } from "@/components/dispatch/records/DispatchContentDirectory";
+import { hiveHeaders } from "@/lib/hive/assets";
 
 export default function EventsPage() {
   return (
     <DispatchContentDirectory
       type="event"
       title="Events"
-      headerImage={DISPATCH_HEADERS_BY_TYPE.event}
+      headerImage={hiveHeaders.events}
     />
   );
 }

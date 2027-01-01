@@ -165,9 +165,9 @@ export default function AIEmployeesPage() {
             </p>
             {divBError || divBEmployees.length === 0 ? (
               <div className="hive-card p-4 text-xs text-[var(--hive-muted)] space-y-2">
-                <p>Division B employee records load from <code className="hive-mono">social_media.employees</code> once migrations 0014–0016 are applied.</p>
-                <Link href="/division-b/employees" className="inline-block font-semibold text-[var(--hive-olive)] hover:underline">
-                  Open Division B Employees →
+                <p>No Social Media team records returned yet. View or verify Harper, Lisa, and Olivia directly in Social Media.</p>
+                <Link href="/social-media/ai-team" className="inline-block font-semibold text-[var(--hive-olive)] hover:underline">
+                  Open Social Media AI Team →
                 </Link>
               </div>
             ) : (

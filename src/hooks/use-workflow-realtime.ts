@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { getSupabaseBrowserClient } from "@/lib/database/supabase-browser";
 
@@ -8,18 +8,25 @@ export type RealtimeSyncState = "connecting" | "live" | "polling";
 
 /**
  * Subscribes to Supabase Realtime changes for A-Series workflow tables.
- * Automatically falls back to periodic React Query polling when Realtime
- * is disconnected or tables are not yet in `supabase_realtime` publication.
+ * - Avoids redundant polling while Realtime is actively SUBSCRIBED.
+ * - Pauses fallback polling when the browser tab is hidden.
+ * - Triggers an authoritative refresh when the tab becomes visible again.
  */
 export function useWorkflowRealtime(queryKeys: Array<readonly unknown[]>, pollMs = 30_000): RealtimeSyncState {
   const queryClient = useQueryClient();
   const [syncState, setSyncState] = useState<RealtimeSyncState>("connecting");
+  const syncStateRef = useRef<RealtimeSyncState>("connecting");
 
   const keySignature = JSON.stringify(queryKeys);
 
   useEffect(() => {
     let active = true;
     const keys: Array<readonly unknown[]> = JSON.parse(keySignature);
+
+    function setStateSafe(next: RealtimeSyncState) {
+      syncStateRef.current = next;
+      if (active) setSyncState(next);
+    }
 
     function invalidateAll() {
       for (const qk of keys) {
@@ -40,23 +47,32 @@ export function useWorkflowRealtime(queryKeys: Array<readonly unknown[]>, pollMs
         .subscribe((status) => {
           if (!active) return;
           if (status === "SUBSCRIBED") {
-            setSyncState("live");
+            setStateSafe("live");
           } else if (status === "CHANNEL_ERROR" || status === "TIMED_OUT" || status === "CLOSED") {
-            setSyncState("polling");
+            setStateSafe("polling");
           }
         });
     } catch {
-      setSyncState("polling");
+      setStateSafe("polling");
     }
 
-    // Reliable fallback poll whenever realtime isn't live
+    // Only poll when Realtime is NOT live AND the tab is visible
     const timer = window.setInterval(() => {
-      if (active) invalidateAll();
+      if (!active || document.hidden || syncStateRef.current === "live") return;
+      invalidateAll();
     }, pollMs);
+
+    const onVisibilityChange = () => {
+      if (active && !document.hidden) {
+        invalidateAll();
+      }
+    };
+    document.addEventListener("visibilitychange", onVisibilityChange);
 
     return () => {
       active = false;
       window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", onVisibilityChange);
       if (channel) {
         try {
           void getSupabaseBrowserClient().removeChannel(channel);
