@@ -11,6 +11,7 @@ import {
 } from "@/components/division-b/shared";
 import {
   formatSydneyDateTime,
+  normalizeNewsletterSections,
   type DivBActivityLogRecord,
   type DivBNewsletterRecord
 } from "@/types/division-b";
@@ -73,7 +74,7 @@ export default function NewsletterDetailPage({
   }
 
   const { newsletter, run, previous_snapshots } = data;
-  const sections = newsletter.content?.sections ?? [];
+  const sections = normalizeNewsletterSections(newsletter.content?.sections);
   const canReview = newsletter.status === "pending_review" || newsletter.status === "approved";
 
   return (

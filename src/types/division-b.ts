@@ -271,13 +271,63 @@ export interface MediaItem {
   platforms?: CampaignPlatform[];
 }
 
+export interface NewsletterSection {
+  type: string;
+  heading: string;
+  body?: string;
+  items?: Array<Record<string, unknown>>;
+}
+
 export interface NewsletterContent {
-  sections?: Array<{
-    type: string;
-    heading: string;
-    body?: string;
-    items?: Array<Record<string, unknown>>;
-  }>;
+  sections?: NewsletterSection[];
+}
+
+export function normalizeNewsletterSections(raw: unknown): NewsletterSection[] {
+  if (!raw) return [];
+  if (Array.isArray(raw)) {
+    return raw.map((item, idx) => {
+      if (item && typeof item === "object") {
+        const obj = item as Record<string, unknown>;
+        return {
+          type: typeof obj.type === "string" ? obj.type : `section_${idx + 1}`,
+          heading:
+            typeof obj.heading === "string"
+              ? obj.heading
+              : typeof obj.title === "string"
+                ? obj.title
+                : `Section ${idx + 1}`,
+          body: typeof obj.body === "string" ? obj.body : undefined,
+          items: Array.isArray(obj.items) ? (obj.items as Array<Record<string, unknown>>) : undefined
+        };
+      }
+      return { type: `section_${idx + 1}`, heading: String(item) };
+    });
+  }
+  if (typeof raw === "object") {
+    return Object.entries(raw as Record<string, unknown>).map(([key, val]) => {
+      if (val && typeof val === "object" && !Array.isArray(val)) {
+        const obj = val as Record<string, unknown>;
+        return {
+          type: typeof obj.type === "string" ? obj.type : key,
+          heading:
+            typeof obj.heading === "string"
+              ? obj.heading
+              : typeof obj.title === "string"
+                ? obj.title
+                : key.replaceAll("_", " ").replace(/\b\w/g, (c) => c.toUpperCase()),
+          body: typeof obj.body === "string" ? obj.body : typeof obj.text === "string" ? obj.text : undefined,
+          items: Array.isArray(obj.items) ? (obj.items as Array<Record<string, unknown>>) : undefined
+        };
+      }
+      return {
+        type: key,
+        heading: key.replaceAll("_", " ").replace(/\b\w/g, (c) => c.toUpperCase()),
+        body: typeof val === "string" ? val : undefined,
+        items: Array.isArray(val) ? (val as Array<Record<string, unknown>>) : undefined
+      };
+    });
+  }
+  return [];
 }
 
 // ============================================================================

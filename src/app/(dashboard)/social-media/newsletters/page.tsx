@@ -12,7 +12,7 @@ import {
   SocialStatusPill
 } from "@/components/hive/social-media/shared/social-ui";
 import { socialAssets } from "@/lib/hive/social-media-assets";
-import { formatSydneyDate, type DivBNewsletterRecord } from "@/types/division-b";
+import { formatSydneyDate, normalizeNewsletterSections, type DivBNewsletterRecord } from "@/types/division-b";
 
 export default function SocialMediaNewslettersPage() {
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -31,7 +31,7 @@ export default function SocialMediaNewslettersPage() {
 
   const newsletters = data?.newsletters ?? [];
   const active = newsletters.find((n) => n.id === selectedId) ?? newsletters[0] ?? null;
-  const sections = active?.content?.sections ?? [];
+  const sections = normalizeNewsletterSections(active?.content?.sections);
 
   return (
     <div className="min-h-full bg-[#EEE9DA]">
