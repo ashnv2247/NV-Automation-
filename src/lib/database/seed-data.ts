@@ -51,7 +51,12 @@ export const ALL_PERMISSIONS: PermissionKey[] = [
   "contacts.read", "contacts.write", "segments.read", "segments.write",
   "templates.read", "templates.write", "campaigns.read", "campaigns.write",
   "campaigns.mark_ready", "campaigns.change_execution_state",
-  "suppressions.read", "suppressions.write"
+  "suppressions.read", "suppressions.write",
+  "social_campaigns.read", "social_campaigns.write", "social_campaigns.run",
+  "social_content.read", "social_content.review",
+  "social_newsletters.read", "social_newsletters.review",
+  "social_employees.read",
+  "social_activity.read"
 ];
 
 export const ROLE_PERMISSION_MAP: Record<RoleName, PermissionKey[]> = {
@@ -69,7 +74,12 @@ export const ROLE_PERMISSION_MAP: Record<RoleName, PermissionKey[]> = {
     "agents.read",
     "workflows.read",
     "audit.read",
-    "leads.read", "contacts.read", "segments.read", "templates.read", "campaigns.read", "suppressions.read"
+    "leads.read", "contacts.read", "segments.read", "templates.read", "campaigns.read", "suppressions.read",
+    "social_campaigns.read",
+    "social_content.read", "social_content.review",
+    "social_newsletters.read", "social_newsletters.review",
+    "social_employees.read",
+    "social_activity.read"
   ],
   viewer: [
     "events.read",
@@ -80,7 +90,12 @@ export const ROLE_PERMISSION_MAP: Record<RoleName, PermissionKey[]> = {
     "agents.read",
     "workflows.read",
     "audit.read",
-    "leads.read", "contacts.read", "segments.read", "templates.read", "campaigns.read"
+    "leads.read", "contacts.read", "segments.read", "templates.read", "campaigns.read",
+    "social_campaigns.read",
+    "social_content.read",
+    "social_newsletters.read",
+    "social_employees.read",
+    "social_activity.read"
   ]
 };
 

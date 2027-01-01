@@ -1,0 +1,106 @@
+/* HIVE Dispatch Room — scoped starter styles, not application logic.
+   Copy public/hive into the Next.js public directory. Import this stylesheet. */
+.hive-dispatch {
+  --hive-ink: #171B19;
+  --hive-paper: #EAE2D0;
+  --hive-paper-light: #F6F0E5;
+  --hive-olive: #485C4D;
+  --hive-amber: #EDB94F;
+  --hive-brass: #9B6D45;
+  --hive-text: #20231F;
+  --hive-muted: #55594F;
+  --hive-rule: #9E9988;
+  --hive-danger: #9B342C;
+  --hive-radius: 5px;
+  --hive-serif: Georgia, 'Times New Roman', serif;
+  --hive-sans: Inter, ui-sans-serif, system-ui, sans-serif;
+  --hive-mono: 'IBM Plex Mono', ui-monospace, monospace;
+  --hive-speed: 180ms;
+  --hive-ease: cubic-bezier(.22,.7,.24,1);
+  color: var(--hive-text);
+  background: var(--hive-paper-light);
+  font-family: var(--hive-sans);
+  font-size: 15px;
+  line-height: 1.5;
+}
+.hive-dispatch *, .hive-dispatch *::before, .hive-dispatch *::after { box-sizing: border-box; }
+.hive-dispatch :focus-visible { outline: 3px solid #B56B00; outline-offset: 3px; }
+.hive-sidebar { background: var(--hive-ink); color: var(--hive-paper-light); width: 216px; }
+.hive-sidebar a { color: inherit; text-decoration: none; }
+.hive-sidebar [aria-current="page"] { background: var(--hive-olive); border-inline-start: 3px solid var(--hive-amber); }
+.hive-title { font: 600 clamp(2rem,4vw,3.8rem)/1.06 var(--hive-serif); letter-spacing: -.035em; margin: 0; }
+.hive-mono { font-family: var(--hive-mono); font-variant-numeric: tabular-nums; }
+.hive-hero {
+  position: relative; isolation: isolate; min-height: 270px;
+  display: flex; align-items: center; padding: 32px;
+  background: #181915 url('/hive/headers/home.webp') center right / cover no-repeat;
+  color: var(--hive-paper-light);
+}
+.hive-hero::before { content: ''; position: absolute; inset: 0; z-index: -1; background: linear-gradient(90deg,rgba(10,12,11,.76),rgba(10,12,11,.35) 45%,transparent 75%); }
+.hive-hero > * { max-width: 48%; }
+.hive-banner {
+  min-height: 128px; position: relative; isolation: isolate; overflow: hidden;
+  display: flex; align-items: center; padding: 20px 28px; color: #FFF7E8;
+  background: #242622 var(--hive-banner-image,none) center / cover no-repeat;
+}
+.hive-banner::before { content: ''; position: absolute; inset: 0; z-index: -1; background: linear-gradient(90deg,rgba(12,14,12,.77),rgba(12,14,12,.25) 65%,transparent); }
+.hive-paper-surface {
+  background-color: var(--hive-paper);
+  /* Dilute texture so long-form records remain easy to read. */
+  background-image: linear-gradient(rgba(234,226,208,.91),rgba(234,226,208,.91)),url('/hive/textures/ivory-paper.webp');
+  background-size: auto,615px 615px;
+}
+.hive-section { padding: 24px 28px; border-bottom: 1px solid var(--hive-rule); }
+.hive-rule { border: 0; border-top: 1px solid var(--hive-rule); }
+.hive-button {
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+  min-height: 44px; padding: 10px 16px; border: 1px solid transparent; border-radius: var(--hive-radius);
+  color: #FFF7E8; background: var(--hive-olive); font: 600 14px var(--hive-sans);
+  cursor: pointer; transition: background var(--hive-speed), transform var(--hive-speed) var(--hive-ease);
+}
+.hive-button--primary { color: #201A10; background: var(--hive-amber); }
+.hive-button--secondary { color: var(--hive-text); background: transparent; border-color: var(--hive-rule); }
+.hive-button:not(:disabled):hover { filter: brightness(.94); }
+.hive-button:disabled { cursor: not-allowed; opacity: .55; }
+.hive-workflow { display: grid; grid-template-columns: repeat(6,minmax(120px,1fr)); gap: 18px; overflow-x: auto; padding: 8px 2px; }
+.hive-plate {
+  position: relative; display: grid; padding: 0; border: 1px solid #77796A;
+  border-radius: 6px; background: var(--hive-paper-light); color: var(--hive-text); text-align: center;
+  cursor: pointer; transition: transform var(--hive-speed) var(--hive-ease), border-color var(--hive-speed);
+}
+.hive-plate:hover { transform: translateY(-2px); border-color: var(--hive-olive); }
+.hive-plate .hive-plate-label {
+  display: block; padding: 10px 8px; border-radius: 5px 5px 0 0;
+  background: var(--hive-olive); color: #FFF7E8; font-weight: 650;
+}
+.hive-plate[data-active="true"] .hive-plate-label { background: var(--hive-amber); color: #201A10; }
+.hive-plate-count { padding: 8px; font: 650 26px/1.3 var(--hive-mono); }
+.hive-status { display: inline-flex; align-items: center; gap: 6px; padding: 4px 8px; border-radius: 3px; font-size: 12px; font-weight: 650; }
+.hive-status[data-state="review"] { color: #412C08; background: #EBC888; }
+.hive-status[data-state="published"] { color: #26392C; background: #C7D0BB; }
+.hive-status[data-state="processing"] { color: #37413B; background: #DBDED4; }
+.hive-status[data-state="problem"] { color: #742821; background: #F1D7D1; }
+.hive-record { display: grid; grid-template-columns: minmax(100px,160px) minmax(0,1fr) auto; gap: 16px; align-items: center; padding: 14px 0; border-bottom: 1px solid var(--hive-rule); }
+.hive-record img { display: block; width: 100%; aspect-ratio: 16/9; object-fit: cover; border-radius: 3px; }
+.hive-progress { height: 7px; background: #CBC7B8; border-radius: 2px; overflow: hidden; }
+.hive-progress > span { display: block; height: 100%; background: var(--hive-olive); transition: width 350ms var(--hive-ease); }
+@keyframes hive-slide-in { from { opacity: 0; transform: translateX(-12px); } to { opacity: 1; transform: translateX(0); } }
+@keyframes hive-stamp { 0% { transform: translateY(-12px); opacity: .5; } 55% { transform: translateY(3px); opacity: 1; } 100% { transform: translateY(0); } }
+@keyframes hive-pulse { 0%,100% { box-shadow: 0 0 0 0 #EDB94F40; } 50% { box-shadow: 0 0 0 5px #EDB94F00; } }
+.hive-record[data-just-moved="true"] { animation: hive-slide-in 320ms var(--hive-ease) both; }
+.hive-stamp[data-confirmed="true"] { animation: hive-stamp 250ms var(--hive-ease) both; }
+.hive-indicator { display: inline-block; width: 9px; height: 9px; border-radius: 50%; background: #839181; }
+.hive-indicator[data-running="true"] { background: var(--hive-amber); animation: hive-pulse 1.6s ease-in-out infinite; }
+@media(max-width: 760px) {
+  .hive-sidebar { width: auto; }
+  .hive-hero { min-height: 230px; padding: 20px; background-position: 60% center; }
+  .hive-hero::before { background: rgba(10,12,11,.7); }
+  .hive-hero > * { max-width: 100%; }
+  .hive-banner { min-height: 110px; padding: 16px; }
+  .hive-section { padding: 18px 16px; }
+  .hive-record { grid-template-columns: 90px minmax(0,1fr); gap: 10px; }
+  .hive-record > :last-child { grid-column: 2; justify-self: start; }
+}
+@media(prefers-reduced-motion: reduce) {
+  .hive-dispatch *, .hive-dispatch *::before, .hive-dispatch *::after { animation: none !important; transition: none !important; }
+}

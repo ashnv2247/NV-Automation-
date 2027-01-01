@@ -3,87 +3,110 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useQuery } from "@tanstack/react-query";
-import { HiveLogo } from "@/components/brand/hive-logo";
 import {
+  Activity,
   BookOpen,
   Bot,
   Building2,
   CalendarDays,
-  ClipboardCheck,
-  ContactRound,
-  FileCode2,
-  LayoutDashboard,
+  ChevronDown,
+  ChevronRight,
+  ClipboardList,
+  Home,
+  Inbox,
+  Layers,
+  LayoutGrid,
   LogOut,
   Mail,
-  Megaphone,
   Menu,
-  Moon,
+  Megaphone,
+  Newspaper,
   PanelLeftClose,
   PanelLeftOpen,
-  Sun,
+  Settings,
   Tag,
-  UserRoundSearch,
   Users,
   X
 } from "lucide-react";
 import { useEffect, useState } from "react";
-import { useThemeStore } from "@/components/providers/app-providers";
 import { getSupabaseBrowserClient } from "@/lib/database/supabase-browser";
-
-const mainLinks = [
-  { href: "/dashboard", label: "Overview", icon: LayoutDashboard },
-  { href: "/human-review", label: "Human Review", icon: ClipboardCheck },
-  { href: "/events", label: "Events", icon: CalendarDays },
-  { href: "/businesses", label: "Businesses", icon: Building2 },
-  { href: "/magazines", label: "Magazines", icon: BookOpen },
-  { href: "/offers", label: "Offers", icon: Tag },
-  { href: "/leads", label: "Leads", icon: UserRoundSearch },
-  { href: "/contacts", label: "Contacts", icon: ContactRound },
-  { href: "/outreach/segments", label: "Segments", icon: Users },
-  { href: "/outreach/templates", label: "Templates", icon: Mail },
-  { href: "/outreach/campaigns", label: "Campaigns", icon: Megaphone }
-] as const;
-
-const workflowLinks: Array<{ href: string; label: string; icon: typeof LayoutDashboard }> = [];
-
-const utilityLinks = [
-  { href: "/agent-guide", label: "Agent guide", icon: BookOpen },
-  { href: "/agents", label: "Muse agents", icon: Bot },
-  { href: "/settings/api", label: "API docs", icon: FileCode2 },
-  { href: "/settings/users", label: "Operators", icon: Users }
-] as const;
-
-const topLinks = [
-  { href: "/dashboard", label: "Overview", match: (path: string) => path === "/dashboard" },
-  { href: "/human-review", label: "Human Review", match: (path: string) => path.startsWith("/human-review") },
-  { href: "/events", label: "Content", match: (path: string) => ["/events", "/businesses", "/magazines", "/offers"].some((p) => path.startsWith(p)) },
-  { href: "/leads", label: "Outreach", match: (path: string) => ["/leads", "/contacts", "/outreach"].some((p) => path.startsWith(p)) },
-  { href: "/agents", label: "Agents", match: (path: string) => ["/agents", "/agent-guide", "/settings"].some((p) => path.startsWith(p)) }
-];
+import { hiveBrand } from "@/lib/hive/assets";
 
 type SessionPayload = { active_operator: { name: string; email: string; role: string } };
+
+const WEBSITE_SUB_LINKS = [
+  { href: "/events", label: "Events", icon: CalendarDays },
+  { href: "/businesses", label: "Businesses", icon: Building2 },
+  { href: "/offers", label: "Offers", icon: Tag },
+  { href: "/magazines", label: "Magazines", icon: BookOpen }
+] as const;
+
+const SOCIAL_SUB_LINKS = [
+  { href: "/social-media", label: "Overview", icon: LayoutGrid },
+  { href: "/social-media/campaigns", label: "Campaigns", icon: Megaphone },
+  { href: "/social-media/content-studio", label: "Content Studio", icon: Layers },
+  { href: "/social-media/calendar", label: "Calendar", icon: CalendarDays },
+  { href: "/social-media/newsletters", label: "Newsletters", icon: Newspaper },
+  { href: "/social-media/ai-team", label: "AI Team", icon: Users },
+  { href: "/social-media/activity", label: "Activity Logs", icon: ClipboardList }
+] as const;
 
 export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
   const [mobileOpen, setMobileOpen] = useState(false);
-  const [sidebarExpanded, setSidebarExpanded] = useState(true);
-  const { dark, toggle } = useThemeStore();
+  const [collapsed, setCollapsed] = useState(false);
+  const [contentExpanded, setContentExpanded] = useState(true);
+  const [socialExpanded, setSocialExpanded] = useState(false);
 
   useEffect(() => {
     try {
-      const saved = window.localStorage.getItem("nv_sidebar_expanded");
-      if (saved === "false") setSidebarExpanded(false);
+      if (window.localStorage.getItem("hive_sidebar_collapsed") === "true") {
+        setCollapsed(true);
+      }
+      if (window.localStorage.getItem("hive_social_expanded") === "true") {
+        setSocialExpanded(true);
+      }
     } catch {
       // Ignore storage errors
     }
   }, []);
 
-  function toggleSidebar() {
-    setSidebarExpanded((prev) => {
+  const isInsideWebsiteContent =
+    pathname.startsWith("/website-content") ||
+    pathname.startsWith("/events") ||
+    pathname.startsWith("/businesses") ||
+    pathname.startsWith("/offers") ||
+    pathname.startsWith("/magazines");
+
+  const isInsideSocialMedia =
+    pathname.startsWith("/social-media") || pathname.startsWith("/division-b");
+
+  useEffect(() => {
+    if (isInsideWebsiteContent) setContentExpanded(true);
+  }, [isInsideWebsiteContent]);
+
+  useEffect(() => {
+    if (isInsideSocialMedia) setSocialExpanded(true);
+  }, [isInsideSocialMedia]);
+
+  function toggleSocialExpanded() {
+    setSocialExpanded((prev) => {
       const next = !prev;
       try {
-        window.localStorage.setItem("nv_sidebar_expanded", String(next));
+        window.localStorage.setItem("hive_social_expanded", String(next));
+      } catch {
+        // Ignore storage errors
+      }
+      return next;
+    });
+  }
+
+  function toggleCollapse() {
+    setCollapsed((prev) => {
+      const next = !prev;
+      try {
+        window.localStorage.setItem("hive_sidebar_collapsed", String(next));
       } catch {
         // Ignore storage errors
       }
@@ -101,7 +124,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     }
   });
 
-  const { data: reviewSummary } = useQuery<{ metrics?: { batches_awaiting_review?: number } }>({
+  const { data: reviewSummary } = useQuery<{ metrics?: { items_awaiting_review?: number; batches_awaiting_review?: number } }>({
     queryKey: ["human-review-batches"],
     queryFn: async () => {
       const res = await fetch("/api/ops/human-review/batches", { cache: "no-store" });
@@ -110,7 +133,21 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     },
     staleTime: 30_000
   });
-  const pendingReviewCount = reviewSummary?.metrics?.batches_awaiting_review ?? 0;
+
+  const { data: divBPending } = useQuery<{ total_pending?: number }>({
+    queryKey: ["divb-pending-reviews-badge"],
+    queryFn: async () => {
+      const res = await fetch("/api/ops/division-b/pending-reviews", { cache: "no-store" });
+      if (!res.ok) return {};
+      const json = await res.json();
+      return json.success ? json.data : {};
+    },
+    staleTime: 60_000,
+    retry: false
+  });
+
+  const pendingReviewCount =
+    (reviewSummary?.metrics?.items_awaiting_review ?? 0) + (divBPending?.total_pending ?? 0);
 
   const operator = session?.active_operator;
   const initials =
@@ -127,272 +164,412 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     router.refresh();
   }
 
-  function closeMenu() {
+  function closeMobile() {
     setMobileOpen(false);
   }
 
-  function SidebarLink({
+  function NavItem({
     href,
     label,
-    icon: Icon
+    icon: Icon,
+    active,
+    badge,
+    nested = false
   }: {
     href: string;
     label: string;
-    icon: typeof BookOpen;
+    icon: typeof Home;
+    active: boolean;
+    badge?: number;
+    nested?: boolean;
   }) {
-    const active = pathname === href || pathname.startsWith(`${href}/`);
-    if (!sidebarExpanded) {
+    if (collapsed && !mobileOpen) {
       return (
         <Link
           href={href}
-          onClick={closeMenu}
+          onClick={closeMobile}
           title={label}
           aria-label={label}
           aria-current={active ? "page" : undefined}
-          className={`group relative grid h-11 w-11 place-items-center rounded-2xl transition-colors ${
+          className={`group relative mx-auto grid h-10 w-10 place-items-center rounded-[4px] transition-colors ${
             active
-              ? "bg-ink text-white shadow-sm"
-              : "text-muted-foreground hover:bg-muted hover:text-foreground"
+              ? "border-l-[3px] border-[var(--hive-amber)] bg-[var(--hive-olive)] text-[#F6F0E5]"
+              : "text-[#C8C3B5] hover:bg-white/10 hover:text-[#F6F0E5]"
           }`}
         >
-          <Icon className="h-[18px] w-[18px]" aria-hidden="true" />
-          <span className="pointer-events-none absolute left-full z-30 ml-2.5 hidden whitespace-nowrap rounded-lg bg-ink px-2.5 py-1.5 text-xs font-medium text-white shadow-lg group-hover:block group-focus-visible:block">
-            {label}
-          </span>
+          <Icon className="h-[17px] w-[17px]" aria-hidden="true" />
+          {Boolean(badge && badge > 0) && (
+            <span className="absolute -right-0.5 -top-0.5 h-2 w-2 rounded-full bg-[var(--hive-amber)]" />
+          )}
         </Link>
       );
     }
 
-    const badgeCount = href === "/human-review" && pendingReviewCount > 0 ? pendingReviewCount : 0;
-
     return (
       <Link
         href={href}
-        onClick={closeMenu}
+        onClick={closeMobile}
         aria-current={active ? "page" : undefined}
-        className={`flex h-10 w-full items-center gap-3 rounded-xl px-3 text-[14px] font-medium transition-colors ${
+        className={`flex h-9 items-center gap-2.5 rounded-[4px] text-[13px] font-medium transition-colors ${
+          nested ? "pl-8 pr-2.5 text-[12.5px]" : "px-2.5"
+        } ${
           active
-            ? "bg-ink text-white shadow-sm"
-            : "text-muted-foreground hover:bg-muted/90 hover:text-foreground"
+            ? "border-l-[3px] border-[var(--hive-amber)] bg-[var(--hive-olive)] text-[#F6F0E5]"
+            : "border-l-[3px] border-transparent text-[#D6D0C2] hover:bg-white/5 hover:text-[#F6F0E5]"
         }`}
       >
-        <Icon className="h-[18px] w-[18px] shrink-0" aria-hidden="true" />
+        <Icon className="h-[16px] w-[16px] shrink-0 opacity-90" aria-hidden="true" />
         <span className="flex-1 truncate">{label}</span>
-        {badgeCount > 0 && (
-          <span
-            className={`rounded-full px-2 py-0.5 text-[11px] font-semibold tabular-nums ${
-              active ? "bg-white/20 text-white" : "bg-[var(--hr-forest)] text-white"
-            }`}
-          >
-            {badgeCount}
+        {Boolean(badge && badge > 0) && (
+          <span className="hive-mono rounded-full bg-[var(--hive-amber)] px-1.5 py-0.5 text-[10px] font-bold leading-none text-[#1D170E]">
+            {badge}
           </span>
         )}
       </Link>
     );
   }
 
-  function GroupLabel({ children: label }: { children: string }) {
-    if (!sidebarExpanded) {
-      return <span className="my-2 block h-px w-7 bg-border/80" aria-hidden="true" />;
+  function SectionLabel({ children }: { children: string }) {
+    if (collapsed && !mobileOpen) {
+      return <span className="mx-auto my-2 block h-px w-6 bg-white/15" aria-hidden="true" />;
     }
     return (
-      <p className="px-3 pb-1 pt-3 text-[11px] font-semibold uppercase tracking-[0.12em] text-muted-foreground/80">
-        {label}
+      <p className="hive-mono px-3 pb-1 pt-3 text-[10px] font-semibold uppercase tracking-[0.16em] text-[#8E8B7F]">
+        {children}
       </p>
     );
   }
 
+  function SidebarContent() {
+    return (
+      <div className="flex h-full flex-col">
+        {/* Brand */}
+        <div className={`flex h-[68px] shrink-0 items-center border-b border-[var(--hive-sidebar-border)] ${collapsed && !mobileOpen ? "justify-center px-2" : "justify-between px-4"}`}>
+          <Link href="/dashboard" onClick={closeMobile} className="flex items-center gap-3 min-w-0">
+            <img
+              src={hiveBrand.mark}
+              alt="HIVE"
+              className="h-9 w-9 shrink-0 object-contain"
+            />
+            {(!collapsed || mobileOpen) && (
+              <div className="min-w-0">
+                <span className="hive-serif block text-[19px] font-bold leading-none tracking-[0.06em] text-[#F5F0E5]">
+                  HIVE
+                </span>
+                <span className="hive-mono mt-1 block text-[9px] font-medium uppercase tracking-[0.2em] text-[#A29E90]">
+                  Dispatch Room
+                </span>
+              </div>
+            )}
+          </Link>
+          {mobileOpen && (
+            <button
+              type="button"
+              onClick={closeMobile}
+              aria-label="Close navigation"
+              className="grid h-8 w-8 place-items-center rounded-[4px] text-[#D6D0C2] hover:bg-white/10"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          )}
+        </div>
+
+        {/* Navigation */}
+        <nav aria-label="Main navigation" className="flex-1 space-y-0.5 overflow-y-auto px-2 py-3">
+          <SectionLabel>Workspace</SectionLabel>
+          <NavItem
+            href="/dashboard"
+            label="Home"
+            icon={Home}
+            active={pathname === "/dashboard" || pathname === "/"}
+          />
+          <NavItem
+            href="/human-review"
+            label="Review inbox"
+            icon={Inbox}
+            active={pathname.startsWith("/human-review")}
+            badge={pendingReviewCount}
+          />
+
+          <SectionLabel>Departments</SectionLabel>
+          <div className="space-y-0.5">
+            {(!collapsed || mobileOpen) ? (
+              <div className="flex items-center">
+                <Link
+                  href="/website-content"
+                  onClick={closeMobile}
+                  aria-current={pathname === "/website-content" ? "page" : undefined}
+                  className={`flex h-9 flex-1 items-center gap-2.5 rounded-[4px] px-2.5 text-[13px] font-medium transition-colors ${
+                    pathname === "/website-content"
+                      ? "border-l-[3px] border-[var(--hive-amber)] bg-[var(--hive-olive)] text-[#F6F0E5]"
+                      : "border-l-[3px] border-transparent text-[#D6D0C2] hover:bg-white/5 hover:text-[#F6F0E5]"
+                  }`}
+                >
+                  <Layers className="h-[16px] w-[16px] shrink-0 opacity-90" aria-hidden="true" />
+                  <span className="truncate">Website &amp; Content</span>
+                </Link>
+                <button
+                  type="button"
+                  aria-label={contentExpanded ? "Collapse Website & Content" : "Expand Website & Content"}
+                  aria-expanded={contentExpanded}
+                  onClick={() => setContentExpanded((v) => !v)}
+                  className="grid h-8 w-7 place-items-center rounded-[4px] text-[#A29E90] hover:bg-white/10 hover:text-[#F6F0E5]"
+                >
+                  {contentExpanded ? <ChevronDown className="h-3.5 w-3.5" /> : <ChevronRight className="h-3.5 w-3.5" />}
+                </button>
+              </div>
+            ) : (
+              <NavItem
+                href="/website-content"
+                label="Website & Content"
+                icon={Layers}
+                active={isInsideWebsiteContent}
+              />
+            )}
+
+            {contentExpanded && (!collapsed || mobileOpen) && (
+              <div className="ml-4 space-y-0.5 border-l border-white/15 pl-1">
+                {WEBSITE_SUB_LINKS.map((sub) => (
+                  <NavItem
+                    key={sub.href}
+                    href={sub.href}
+                    label={sub.label}
+                    icon={sub.icon}
+                    active={pathname === sub.href || pathname.startsWith(`${sub.href}/`)}
+                  />
+                ))}
+              </div>
+            )}
+          </div>
+
+          <div className="space-y-0.5">
+            {(!collapsed || mobileOpen) ? (
+              <div className="flex items-center">
+                <Link
+                  href="/social-media"
+                  onClick={() => {
+                    closeMobile();
+                    setSocialExpanded(true);
+                    try {
+                      window.localStorage.setItem("hive_social_expanded", "true");
+                    } catch {
+                      // ignore
+                    }
+                  }}
+                  aria-current={pathname === "/social-media" ? "page" : undefined}
+                  className={`flex h-9 flex-1 items-center gap-2.5 rounded-[4px] px-2.5 text-[13px] font-medium transition-colors ${
+                    isInsideSocialMedia
+                      ? "bg-[#2C362B] text-[#F5F0E5]"
+                      : "text-[#D6D0C2] hover:bg-white/5 hover:text-[#F6F0E5]"
+                  }`}
+                >
+                  <Megaphone className="h-[16px] w-[16px] shrink-0 opacity-90" aria-hidden="true" />
+                  <span className="truncate">Social Media</span>
+                </Link>
+                <button
+                  type="button"
+                  aria-label={socialExpanded ? "Collapse Social Media" : "Expand Social Media"}
+                  aria-expanded={socialExpanded}
+                  onClick={toggleSocialExpanded}
+                  className="grid h-8 w-7 place-items-center rounded-[4px] text-[#A29E90] hover:bg-white/10 hover:text-[#F6F0E5]"
+                >
+                  {socialExpanded ? <ChevronDown className="h-3.5 w-3.5" /> : <ChevronRight className="h-3.5 w-3.5" />}
+                </button>
+              </div>
+            ) : (
+              <NavItem
+                href="/social-media"
+                label="Social Media"
+                icon={Megaphone}
+                active={isInsideSocialMedia}
+              />
+            )}
+
+            {socialExpanded && (!collapsed || mobileOpen) && (
+              <div className="ml-4 space-y-0.5 border-l border-white/15 pl-1">
+                {SOCIAL_SUB_LINKS.map((sub) => {
+                  const isActive =
+                    sub.href === "/social-media"
+                      ? pathname === "/social-media" || pathname === "/division-b"
+                      : pathname === sub.href ||
+                        pathname.startsWith(`${sub.href}/`) ||
+                        (sub.href === "/social-media/campaigns" && pathname.startsWith("/division-b/campaigns")) ||
+                        (sub.href === "/social-media/content-studio" && pathname.startsWith("/division-b/content-studio")) ||
+                        (sub.href === "/social-media/calendar" && pathname.startsWith("/division-b/calendar")) ||
+                        (sub.href === "/social-media/newsletters" && pathname.startsWith("/division-b/newsletters")) ||
+                        (sub.href === "/social-media/ai-team" && pathname.startsWith("/division-b/employees")) ||
+                        (sub.href === "/social-media/activity" && pathname.startsWith("/division-b/activity"));
+                  return (
+                    <NavItem
+                      key={sub.href}
+                      href={sub.href}
+                      label={sub.label}
+                      icon={sub.icon}
+                      active={isActive}
+                    />
+                  );
+                })}
+              </div>
+            )}
+          </div>
+          <NavItem
+            href="/outreach"
+            label="Outreach"
+            icon={Mail}
+            active={
+              pathname.startsWith("/outreach") ||
+              pathname.startsWith("/leads") ||
+              pathname.startsWith("/contacts")
+            }
+          />
+
+          <SectionLabel>Team</SectionLabel>
+          <NavItem
+            href="/ai-employees"
+            label="AI Employees"
+            icon={Bot}
+            active={pathname.startsWith("/ai-employees")}
+          />
+          <NavItem
+            href="/activity"
+            label="Activity"
+            icon={Activity}
+            active={pathname.startsWith("/activity")}
+          />
+          <NavItem
+            href="/settings"
+            label="Settings"
+            icon={Settings}
+            active={pathname.startsWith("/settings") || pathname.startsWith("/agents") || pathname.startsWith("/agent-guide")}
+          />
+        </nav>
+
+        {/* Footer: Operator + Collapse + Sign Out */}
+        <div className="border-t border-white/10 p-2.5 space-y-1.5">
+          {(!collapsed || mobileOpen) && (
+            <div className="flex items-center gap-2.5 rounded-[4px] bg-white/5 px-2.5 py-2">
+              <span className="hive-mono grid h-7 w-7 shrink-0 place-items-center rounded-[3px] bg-[var(--hive-amber)] text-[11px] font-bold text-[#1D170E]">
+                {initials}
+              </span>
+              <div className="min-w-0 flex-1">
+                <p className="truncate text-xs font-semibold text-[#F6F0E5]">
+                  {operator?.name ?? "Operator"}
+                </p>
+                <p className="hive-mono truncate text-[10px] capitalize text-[#A29E90]">
+                  {operator?.role.replaceAll("_", " ") ?? "Active session"}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={signOut}
+                title="Sign out"
+                aria-label="Sign out"
+                className="grid h-7 w-7 shrink-0 place-items-center rounded-[3px] text-[#C8C3B5] hover:bg-white/10 hover:text-[#F6F0E5]"
+              >
+                <LogOut className="h-3.5 w-3.5" />
+              </button>
+            </div>
+          )}
+
+          {!mobileOpen && (
+            <button
+              type="button"
+              onClick={toggleCollapse}
+              title={collapsed ? "Expand sidebar" : "Collapse sidebar"}
+              className="hidden h-8 w-full items-center justify-center gap-2 rounded-[4px] text-[11px] text-[#A29E90] hover:bg-white/5 hover:text-[#F6F0E5] lg:flex"
+            >
+              {collapsed ? (
+                <PanelLeftOpen className="h-3.5 w-3.5" />
+              ) : (
+                <>
+                  <PanelLeftClose className="h-3.5 w-3.5" />
+                  <span>Collapse sidebar</span>
+                </>
+              )}
+            </button>
+          )}
+        </div>
+      </div>
+    );
+  }
+
+  const isFullBleedRoute =
+    pathname === "/" ||
+    pathname === "/dashboard" ||
+    pathname === "/website-content" ||
+    pathname === "/events" ||
+    pathname === "/businesses" ||
+    pathname === "/offers" ||
+    pathname === "/magazines" ||
+    pathname === "/human-review" ||
+    (pathname.startsWith("/human-review/") && pathname.split("/").length >= 5) ||
+    pathname === "/social-media" ||
+    pathname.startsWith("/social-media/") ||
+    pathname === "/outreach" ||
+    pathname === "/ai-employees" ||
+    pathname === "/activity" ||
+    pathname === "/settings";
+
   return (
-    <div className="flex h-dvh w-full flex-col overflow-hidden bg-background text-foreground">
-      <header className="z-20 flex h-[68px] shrink-0 items-center justify-between gap-4 border-b border-border/70 bg-card/95 px-4 backdrop-blur-md sm:px-6">
-        <div className="flex min-w-0 items-center gap-2.5">
+    <div className="hive-dispatch flex h-dvh w-full flex-col overflow-hidden lg:flex-row">
+      {/* Mobile Compact Header */}
+      <div className="hive-sidebar flex h-14 shrink-0 items-center justify-between border-b border-white/10 px-4 lg:hidden">
+        <div className="flex items-center gap-2.5">
           <button
             type="button"
             onClick={() => setMobileOpen(true)}
             aria-label="Open navigation"
-            className="grid h-10 w-10 place-items-center rounded-xl border bg-card hover:bg-muted lg:hidden"
+            className="grid h-9 w-9 place-items-center rounded-[4px] border border-white/15 text-[#F6F0E5]"
           >
             <Menu className="h-5 w-5" />
           </button>
-
-          <button
-            type="button"
-            onClick={toggleSidebar}
-            aria-expanded={sidebarExpanded}
-            aria-label={sidebarExpanded ? "Collapse sidebar" : "Expand sidebar"}
-            title={sidebarExpanded ? "Collapse sidebar" : "Expand sidebar"}
-            className="hidden h-9 w-9 place-items-center rounded-xl border bg-card text-muted-foreground transition-colors hover:bg-muted hover:text-foreground lg:grid"
+          <img src={hiveBrand.mark} alt="HIVE" className="h-7 w-7 object-contain" />
+          <span className="hive-serif text-base font-bold tracking-[0.06em] text-[#F6F0E5]">
+            HIVE
+          </span>
+        </div>
+        {pendingReviewCount > 0 && (
+          <Link
+            href="/human-review"
+            className="hive-mono rounded-full bg-[var(--hive-amber)] px-2.5 py-1 text-[11px] font-bold text-[#1D170E]"
           >
-            {sidebarExpanded ? <PanelLeftClose className="h-4 w-4" /> : <PanelLeftOpen className="h-4 w-4" />}
-          </button>
-
-          <Link href="/dashboard" className="flex min-w-0 items-center gap-2.5 pl-0.5">
-            <HiveLogo className="h-9 w-9 shrink-0 shadow-sm rounded-xl" />
-            <span className="hidden min-w-0 text-sm font-semibold tracking-tight text-foreground sm:block">
-              Hive - NV Operator
-              <span className="block text-[10px] font-medium uppercase tracking-[0.16em] text-muted-foreground">
-                Neighbourhood Voice
-              </span>
-            </span>
+            {pendingReviewCount} review
           </Link>
-        </div>
-
-        <nav
-          aria-label="Primary navigation"
-          className="hidden min-w-0 items-center gap-1 rounded-full border border-border/60 bg-muted/80 p-1 xl:flex"
-        >
-          {topLinks.map((link) => (
-            <Link
-              key={link.href}
-              href={link.href}
-              aria-current={link.match(pathname) ? "page" : undefined}
-              className={`whitespace-nowrap rounded-full px-4 py-1.5 text-[13px] font-medium transition-colors ${
-                link.match(pathname)
-                  ? "bg-ink text-white shadow-sm"
-                  : "text-muted-foreground hover:bg-card hover:text-foreground"
-              }`}
-            >
-              {link.label}
-            </Link>
-          ))}
-        </nav>
-
-        <div className="flex items-center gap-2">
-          <button
-            type="button"
-            onClick={toggle}
-            aria-label={dark ? "Use light theme" : "Use dark theme"}
-            title={dark ? "Use light theme" : "Use dark theme"}
-            className="grid h-9 w-9 place-items-center rounded-full border bg-card text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
-          >
-            {dark ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
-          </button>
-
-          <div className="ml-1 hidden items-center gap-2.5 rounded-full border bg-card py-1 pl-1 pr-3.5 sm:flex">
-            <span className="grid h-8 w-8 place-items-center rounded-full bg-brandSoft text-xs font-bold text-brandSoft-foreground dark:bg-orange-950 dark:text-orange-200">
-              {initials}
-            </span>
-            <span className="max-w-36 truncate text-xs font-semibold">
-              {operator?.name ?? "Operator"}
-              <span className="block truncate text-[10px] font-normal capitalize text-muted-foreground">
-                {operator?.role.replaceAll("_", " ") ?? ""}
-              </span>
-            </span>
-          </div>
-
-          <button
-            type="button"
-            onClick={signOut}
-            aria-label="Sign out"
-            title="Sign out"
-            className="grid h-9 w-9 place-items-center rounded-full border bg-card text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
-          >
-            <LogOut className="h-4 w-4" />
-          </button>
-        </div>
-      </header>
-
-      <div className="flex min-h-0 flex-1 overflow-hidden">
-        <aside
-          className={`nv-sidebar hidden h-full shrink-0 flex-col overflow-hidden border-r border-border/70 bg-card lg:flex ${
-            sidebarExpanded ? "w-[252px] px-3 py-4" : "w-[76px] items-center px-2 py-4"
-          }`}
-        >
-          <nav
-            aria-label="Section navigation"
-            className={`flex flex-1 flex-col overflow-y-auto overscroll-contain ${
-              sidebarExpanded ? "gap-0.5" : "items-center gap-1.5"
-            }`}
-          >
-            {mainLinks.slice(0, 5).map((link) => (
-              <SidebarLink key={link.href} {...link} />
-            ))}
-
-            <GroupLabel>Outreach</GroupLabel>
-            {mainLinks.slice(5).map((link) => (
-              <SidebarLink key={link.href} {...link} />
-            ))}
-
-            <GroupLabel>System</GroupLabel>
-            {utilityLinks
-              .filter((link) => link.href !== "/settings/users" || operator?.role === "super_admin")
-              .map((link) => (
-                <SidebarLink key={link.href} {...link} />
-              ))}
-          </nav>
-
-          <div className={`mt-3 border-t border-border/60 pt-3 ${sidebarExpanded ? "" : "flex justify-center"}`}>
-            <button
-              type="button"
-              onClick={toggleSidebar}
-              aria-expanded={sidebarExpanded}
-              className={`flex items-center rounded-xl text-xs font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground ${
-                sidebarExpanded ? "h-9 w-full gap-2.5 px-3" : "h-10 w-10 justify-center"
-              }`}
-              title={sidebarExpanded ? "Collapse sidebar" : "Expand sidebar"}
-            >
-              {sidebarExpanded ? (
-                <>
-                  <PanelLeftClose className="h-4 w-4 shrink-0" />
-                  <span>Collapse sidebar</span>
-                </>
-              ) : (
-                <PanelLeftOpen className="h-4 w-4 shrink-0" />
-              )}
-            </button>
-          </div>
-        </aside>
-
-        <main className="min-w-0 flex-1 overflow-y-auto overscroll-contain bg-background p-4 sm:p-6 lg:p-7">{children}</main>
+        )}
       </div>
 
+      {/* Persistent Desktop Charcoal Sidebar */}
+      <aside
+        className={`hive-sidebar nv-sidebar hidden h-full shrink-0 border-r border-[var(--hive-sidebar-border)] lg:block ${
+          collapsed ? "w-[64px]" : "w-[228px]"
+        }`}
+      >
+        <SidebarContent />
+      </aside>
+
+      {/* Mobile Drawer */}
       {mobileOpen && (
         <div className="fixed inset-0 z-50 lg:hidden">
           <button
             type="button"
-            onClick={closeMenu}
+            onClick={closeMobile}
             aria-label="Close navigation"
-            className="absolute inset-0 bg-black/45 backdrop-blur-[1px]"
+            className="absolute inset-0 bg-black/60 backdrop-blur-[1px]"
           />
-          <aside className="nv-drawer-left relative flex h-full w-[290px] max-w-[85vw] flex-col bg-card p-4 shadow-2xl">
-            <div className="mb-4 flex items-center justify-between border-b pb-3">
-              <span className="text-sm font-semibold">Navigation</span>
-              <button
-                type="button"
-                onClick={closeMenu}
-                aria-label="Close navigation"
-                className="grid h-9 w-9 place-items-center rounded-xl border hover:bg-muted"
-              >
-                <X className="h-4 w-4" />
-              </button>
-            </div>
-            <nav aria-label="Mobile navigation" className="space-y-1 overflow-y-auto overscroll-contain">
-              {[
-                ...mainLinks,
-                ...workflowLinks,
-                ...utilityLinks.filter((link) => link.href !== "/settings/users" || operator?.role === "super_admin")
-              ].map((link) => {
-                const Icon = link.icon;
-                const active = pathname === link.href || pathname.startsWith(`${link.href}/`);
-                return (
-                  <Link
-                    key={link.href}
-                    href={link.href}
-                    onClick={closeMenu}
-                    aria-current={active ? "page" : undefined}
-                    className={`flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition-colors ${
-                      active ? "bg-ink text-white" : "text-muted-foreground hover:bg-muted hover:text-foreground"
-                    }`}
-                  >
-                    <Icon className="h-4 w-4" />
-                    {link.label}
-                  </Link>
-                );
-              })}
-            </nav>
+          <aside className="hive-sidebar nv-drawer-left relative h-full w-[264px] max-w-[85vw] shadow-2xl">
+            <SidebarContent />
           </aside>
         </div>
       )}
+
+      {/* Main Archival Ivory Working Surface */}
+      <main
+        className={`min-w-0 flex-1 overflow-y-auto overscroll-contain ${
+          isFullBleedRoute ? "" : "px-5 py-6 sm:px-8"
+        }`}
+      >
+        {children}
+      </main>
     </div>
   );
 }

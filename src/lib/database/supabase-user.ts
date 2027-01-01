@@ -17,3 +17,8 @@ export async function getSupabaseUserClient() {
     }
   });
 }
+
+export async function getSocialMediaUserClient() {
+  const client = await getSupabaseUserClient();
+  return client.schema("social_media");
+}

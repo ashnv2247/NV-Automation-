@@ -33,7 +33,12 @@ export type PermissionKey =
   | "segments.read" | "segments.write"
   | "templates.read" | "templates.write"
   | "campaigns.read" | "campaigns.write" | "campaigns.mark_ready" | "campaigns.change_execution_state"
-  | "suppressions.read" | "suppressions.write";
+  | "suppressions.read" | "suppressions.write"
+  | "social_campaigns.read" | "social_campaigns.write" | "social_campaigns.run"
+  | "social_content.read" | "social_content.review"
+  | "social_newsletters.read" | "social_newsletters.review"
+  | "social_employees.read"
+  | "social_activity.read";
 
 export type ContentType = "event" | "business" | "offer";
 

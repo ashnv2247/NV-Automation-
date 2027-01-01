@@ -4,8 +4,20 @@ import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft, Calendar, Globe, MapPin, Monitor, Smartphone } from "lucide-react";
-import { ContentInspectionPanel } from "./inspection-panel";
+import {
+  ArrowLeft,
+  ArrowRight,
+  CheckSquare,
+  ExternalLink,
+  ImageOff,
+  Square
+} from "lucide-react";
+import { DispatchHeader } from "@/components/dispatch/layout/DispatchHeader";
+import {
+  DispatchErrorState,
+  DispatchStatusLabel
+} from "@/components/dispatch/shared/DispatchStates";
+import { hiveHeaders, hiveSprites } from "@/lib/hive/assets";
 import { RejectDialog, RevisionDialog } from "./batch-dialogs";
 import type { HumanReviewItem, ReviewBatchSummary } from "@/types/human-review";
 
@@ -20,12 +32,14 @@ export function FullScreenReview({
 }) {
   const router = useRouter();
   const queryClient = useQueryClient();
-  const [viewport, setViewport] = useState<"desktop" | "mobile">("desktop");
   const [busy, setBusy] = useState(false);
   const [rejectOpen, setRejectOpen] = useState(false);
   const [revisionOpen, setRevisionOpen] = useState(false);
+  const [stampConfirmed, setStampConfirmed] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
+  const [notes, setNotes] = useState("");
 
-  const { data, isLoading, error } = useQuery<{
+  const { data, isLoading, error, refetch } = useQuery<{
     batch: ReviewBatchSummary;
     items: HumanReviewItem[];
   }>({
@@ -41,6 +55,7 @@ export function FullScreenReview({
   const items = data?.items ?? [];
   const currentIndex = items.findIndex((i) => i.content_type === contentType && i.id === recordId);
   const item = currentIndex >= 0 ? items[currentIndex]! : null;
+  const nextItem = currentIndex >= 0 && currentIndex + 1 < items.length ? items[currentIndex + 1]! : null;
 
   async function refresh() {
     await Promise.all([
@@ -51,9 +66,10 @@ export function FullScreenReview({
 
   async function handleDecision(
     decision: "approved" | "rejected" | "revision_requested" | "deferred",
-    opts?: { reason?: string; notes?: string; next?: boolean }
+    opts?: { reason?: string; notes?: string; next?: boolean; publish?: boolean }
   ) {
     if (!item) return;
+    setActionError(null);
     setBusy(true);
     try {
       const res = await fetch("/api/ops/human-review/decisions", {
@@ -64,15 +80,40 @@ export function FullScreenReview({
           items: [{ content_type: item.content_type, record_id: item.id }],
           decision,
           rejection_reason: opts?.reason,
-          review_notes: opts?.notes
+          review_notes: opts?.notes ?? (notes.trim() || undefined)
         })
       });
       const json = await res.json();
-      if (!res.ok || !json.success) return;
+      if (!res.ok || !json.success) {
+        setActionError(json.error?.message ?? "Couldn't save your decision.");
+        return;
+      }
+
+      if (opts?.publish && decision === "approved") {
+        const pubRes = await fetch("/api/ops/human-review/publish", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            batch_id: batchId,
+            items: [{ content_type: item.content_type, record_id: item.id }]
+          })
+        });
+        const pubJson = await pubRes.json();
+        if (!pubRes.ok || !pubJson.success || pubJson.data?.failed_count > 0) {
+          const firstErr = pubJson.data?.results?.[0]?.error;
+          setActionError(firstErr ?? pubJson.error?.message ?? "Saved approval, but website publishing failed.");
+          await refresh();
+          return;
+        }
+        setStampConfirmed("Published");
+      } else {
+        setStampConfirmed(decision === "approved" ? "Approved" : decision === "rejected" ? "Rejected" : "Returned");
+      }
+
+      setNotes("");
       await refresh();
-      if (opts?.next && currentIndex + 1 < items.length) {
-        const nxt = items[currentIndex + 1]!;
-        router.push(`/human-review/${batchId}/${nxt.content_type}/${nxt.id}`);
+      if (opts?.next && nextItem) {
+        router.push(`/human-review/${batchId}/${nextItem.content_type}/${nextItem.id}`);
       }
     } finally {
       setBusy(false);
@@ -80,141 +121,262 @@ export function FullScreenReview({
   }
 
   if (isLoading) {
-    return <div className="p-8 text-sm text-[var(--hr-muted)]">Loading full-screen review...</div>;
+    return <div className="p-8 text-sm text-[var(--hive-muted)]">Loading inspection desk...</div>;
   }
 
-  if (error || !item) {
+  if (error || !item || !data) {
     return (
-      <div className="p-8">
-        <p className="text-sm text-[var(--hr-destructive)]">Record not found in this review batch.</p>
-        <Link href={`/human-review/${batchId}`} className="mt-3 inline-block text-xs font-semibold text-[var(--hr-forest)] hover:underline">
-          ← Back to batch
+      <div className="p-8 space-y-4">
+        <DispatchErrorState
+          message={error instanceof Error ? error.message : "Record not found in this review batch."}
+          onRetry={() => void refetch()}
+        />
+        <Link href={`/human-review/${batchId}`} className="hive-btn-paper">
+          <ArrowLeft className="h-4 w-4" /> Back to batch
         </Link>
       </div>
     );
   }
 
   const imgSrc = item.stored_image_url || item.image_url;
+  const pct = items.length > 0 ? Math.round(((currentIndex + 1) / items.length) * 100) : 0;
+  const qaPassed = item.qa?.status === "qa_passed" || item.preparation_status === "qa_passed";
+  const hasErrors = (item.eligibility?.errors?.length ?? 0) > 0;
+  const canPublish = qaPassed && !hasErrors && !item.is_published;
+
+  const qaChecks = [
+    { label: "Source accessible and relevant", verified: Boolean(item.source_url) && qaPassed },
+    { label: "Facts, names and details checked", verified: qaPassed },
+    { label: "Image appropriate and verified", verified: Boolean(item.stored_image_url || item.image_url) && qaPassed },
+    { label: "Content aligns with HIVE guidelines", verified: qaPassed },
+    { label: "No blocking eligibility issues", verified: !hasErrors }
+  ];
 
   return (
-    <div className="flex h-[calc(100dvh-76px)] flex-col overflow-hidden rounded-2xl bg-[var(--hr-cream)] text-[var(--hr-ink)] lg:flex-row">
-      {/* Left: Neighbourhood Voice Public Preview */}
-      <div className="flex-1 overflow-y-auto p-6 sm:p-8">
-        <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
-          <Link
-            href={`/human-review/${batchId}`}
-            className="inline-flex items-center gap-1.5 text-xs font-medium text-[var(--hr-muted)] hover:text-[var(--hr-forest)]"
-          >
-            <ArrowLeft className="h-3.5 w-3.5" />
-            <span>Back to {data?.batch.name}</span>
-          </Link>
+    <div className="min-h-full">
+      <DispatchHeader variant="compact" image={hiveHeaders.reviewDetail} backgroundPosition="center center" />
 
-          <div className="inline-flex rounded-[8px] border border-[var(--hr-border)] bg-card p-0.5">
-            <button
-              type="button"
-              onClick={() => setViewport("desktop")}
-              className={`inline-flex items-center gap-1 rounded-[6px] px-2.5 py-1 text-xs font-medium ${
-                viewport === "desktop" ? "bg-[var(--hr-warm)] text-[var(--hr-ink)]" : "text-[var(--hr-muted)]"
-              }`}
+      <div className="space-y-5 px-6 py-5 sm:px-8">
+        {/* Breadcrumb + Batch Progress */}
+        <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[var(--hive-rule-soft)] pb-3">
+          <div className="flex items-center gap-3">
+            <Link
+              href={`/human-review/${batchId}`}
+              className="hive-mono inline-flex items-center gap-1.5 text-[11px] uppercase tracking-wider text-[var(--hive-muted)] hover:text-[var(--hive-text)]"
             >
-              <Monitor className="h-3.5 w-3.5" />
-              <span>Desktop</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setViewport("mobile")}
-              className={`inline-flex items-center gap-1 rounded-[6px] px-2.5 py-1 text-xs font-medium ${
-                viewport === "mobile" ? "bg-[var(--hr-warm)] text-[var(--hr-ink)]" : "text-[var(--hr-muted)]"
-              }`}
-            >
-              <Smartphone className="h-3.5 w-3.5" />
-              <span>Mobile</span>
-            </button>
+              <ArrowLeft className="h-3.5 w-3.5" />
+              <span>Human Review / Item Detail</span>
+            </Link>
+          </div>
+          <div className="flex items-center gap-3">
+            <span className="hive-mono text-[11px] uppercase tracking-wider text-[var(--hive-muted)]">
+              Item {currentIndex + 1} of {items.length}
+            </span>
+            <div className="hive-progress w-32">
+              <span style={{ width: `${pct}%` }} />
+            </div>
+            <span className="hive-mono text-[11px] font-semibold">{pct}%</span>
           </div>
         </div>
 
-        <div
-          className={`mx-auto overflow-hidden rounded-[14px] border border-[var(--hr-border)] bg-card shadow-xs transition-all ${
-            viewport === "mobile" ? "max-w-[390px]" : "max-w-3xl"
-          }`}
-        >
-          <div className="border-b border-[var(--hr-border)] bg-[var(--hr-warm)] px-5 py-2.5 text-[11px] font-semibold uppercase tracking-wider text-[var(--hr-muted)]">
-            Neighbourhood Voice Public Preview ({item.content_type})
+        <div className="flex flex-wrap items-baseline justify-between gap-4 border-b border-[var(--hive-rule)] pb-4">
+          <h1 className="hive-serif text-[32px] font-bold tracking-[-0.03em]">Human Review</h1>
+          <div className="flex items-center gap-3">
+            <DispatchStatusLabel status={item.workflow_status ?? item.status} />
+            <p className="hive-mono hidden text-[10px] uppercase tracking-wider text-[var(--hive-muted)] sm:block">
+              Review, verify, and approve content for publication.
+            </p>
           </div>
+        </div>
 
-          {imgSrc && (
-            <img
-              src={imgSrc}
-              alt={item.title}
-              className={`w-full object-cover ${item.content_type === "magazine" ? "max-h-[420px]" : "aspect-[16/9]"}`}
-            />
-          )}
+        {actionError && (
+          <DispatchErrorState message={actionError} />
+        )}
 
-          <div className="space-y-4 p-6 sm:p-8">
-            <div className="flex flex-wrap items-center gap-2 text-xs text-[var(--hr-muted)]">
-              {item.category && <span className="uppercase tracking-wider font-semibold">{item.category}</span>}
-              {item.suburb && (
-                <span className="inline-flex items-center gap-1">
-                  <MapPin className="h-3.5 w-3.5" />
-                  {item.suburb}
-                </span>
-              )}
-              {item.starts_at && (
-                <span className="inline-flex items-center gap-1">
-                  <Calendar className="h-3.5 w-3.5" />
-                  {new Date(item.starts_at).toLocaleString("en-AU", { timeZone: "Australia/Sydney" })}
-                </span>
+        {/* 3-Column Inspection Desk */}
+        <div className="grid gap-6 lg:grid-cols-12">
+          {/* Left: Content Preview */}
+          <section className="space-y-4 lg:col-span-5">
+            <div className="aspect-[16/10] overflow-hidden rounded-[3px] border border-[var(--hive-rule)] bg-[var(--hive-paper-deep)]">
+              {imgSrc ? (
+                <img src={imgSrc} alt={item.title} className="h-full w-full object-cover" />
+              ) : (
+                <div className="grid h-full w-full place-items-center text-[var(--hive-muted)]">
+                  <ImageOff className="h-7 w-7 opacity-40" />
+                </div>
               )}
             </div>
 
-            <h1 className="font-editorial text-3xl font-semibold leading-tight">{item.title}</h1>
+            <div className="space-y-3">
+              <div className="rounded-[4px] border border-[var(--hive-rule-soft)] bg-[var(--hive-paper-light)] p-3">
+                <p className="hive-mono text-[10px] font-semibold uppercase tracking-wider text-[var(--hive-muted)]">
+                  Title
+                </p>
+                <p className="mt-1 font-semibold text-[var(--hive-text)]">{item.title}</p>
+              </div>
+              <div className="rounded-[4px] border border-[var(--hive-rule-soft)] bg-[var(--hive-paper-light)] p-3">
+                <p className="hive-mono text-[10px] font-semibold uppercase tracking-wider text-[var(--hive-muted)]">
+                  Summary
+                </p>
+                <p className="mt-1 whitespace-pre-wrap text-sm text-[var(--hive-text)]">
+                  {item.short_description || item.description || "No summary recorded."}
+                </p>
+              </div>
+              <div className="rounded-[4px] border border-[var(--hive-rule-soft)] bg-[var(--hive-paper-light)] p-3">
+                <p className="hive-mono text-[10px] font-semibold uppercase tracking-wider text-[var(--hive-muted)]">
+                  Source
+                </p>
+                {item.source_url ? (
+                  <a
+                    href={item.source_url}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="mt-1 inline-flex items-center gap-1.5 text-xs font-medium text-[var(--hive-olive)] hover:underline"
+                  >
+                    <span className="truncate">{item.source_url}</span>
+                    <ExternalLink className="h-3.5 w-3.5 shrink-0" />
+                  </a>
+                ) : (
+                  <p className="mt-1 text-xs text-[var(--hive-muted)]">No source URL recorded.</p>
+                )}
+              </div>
+            </div>
+          </section>
 
-            <p className="whitespace-pre-wrap text-[15px] leading-relaxed text-[var(--hr-ink)]/90">
-              {item.description || item.short_description || "No description provided."}
-            </p>
+          {/* Centre: QA Verification Evidence */}
+          <section className="space-y-4 lg:col-span-4 lg:border-x lg:border-[var(--hive-rule-soft)] lg:px-6">
+            <div>
+              <p className="hive-mono text-[11px] font-semibold uppercase tracking-[0.14em] text-[var(--hive-muted)]">
+                QA Verification
+              </p>
+              <p className="mt-1 text-xs text-[var(--hive-muted)]">
+                {qaPassed
+                  ? "Independent quality assurance passed for this version."
+                  : "QA has not verified all checks yet — publishing remains locked."}
+              </p>
+            </div>
 
-            {item.is_published && item.published_url && (
-              <a
-                href={item.published_url}
-                target="_blank"
-                rel="noreferrer"
-                className="inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--hr-forest)] hover:underline"
-              >
-                <Globe className="h-3.5 w-3.5" />
-                <span>View live on Neighbourhood Voice ↗</span>
-              </a>
+            <ul className="space-y-2.5">
+              {qaChecks.map((check) => (
+                <li key={check.label} className="flex items-start gap-2.5 text-sm">
+                  {check.verified ? (
+                    <CheckSquare className="mt-0.5 h-4 w-4 shrink-0 text-[var(--hive-olive)]" />
+                  ) : (
+                    <Square className="mt-0.5 h-4 w-4 shrink-0 text-[var(--hive-rule)]" />
+                  )}
+                  <span className={check.verified ? "text-[var(--hive-text)]" : "text-[var(--hive-muted)]"}>
+                    {check.label}
+                  </span>
+                </li>
+              ))}
+            </ul>
+
+            {hasErrors && (
+              <div className="rounded-[4px] border border-[#C99B92] bg-[#F1D7D1] p-3 text-xs text-[#6E261F]">
+                <p className="font-semibold">Blocking issues</p>
+                <ul className="mt-1 list-disc pl-4 space-y-0.5">
+                  {item.eligibility.errors.map((err, i) => (
+                    <li key={i}>{err}</li>
+                  ))}
+                </ul>
+              </div>
             )}
-          </div>
-        </div>
-      </div>
 
-      {/* Right: Inspection & Editing */}
-      <div className="h-[55dvh] shrink-0 lg:h-full lg:w-[480px]">
-        <ContentInspectionPanel
-          batchId={batchId}
-          item={item}
-          hasPrev={currentIndex > 0}
-          hasNext={currentIndex < items.length - 1}
-          busy={busy}
-          onPrev={() => {
-            if (currentIndex > 0) {
-              const p = items[currentIndex - 1]!;
-              router.push(`/human-review/${batchId}/${p.content_type}/${p.id}`);
-            }
-          }}
-          onNext={() => {
-            if (currentIndex < items.length - 1) {
-              const n = items[currentIndex + 1]!;
-              router.push(`/human-review/${batchId}/${n.content_type}/${n.id}`);
-            }
-          }}
-          onClose={() => router.push(`/human-review/${batchId}`)}
-          onApprove={(_, andNext) => handleDecision("approved", { next: andNext })}
-          onReject={() => setRejectOpen(true)}
-          onRequestRevision={() => setRevisionOpen(true)}
-          onDefer={() => handleDecision("deferred", { next: true })}
-          onSavedContent={refresh}
-        />
+            <div className="pt-2">
+              <label className="hive-mono block text-[10px] font-semibold uppercase tracking-wider text-[var(--hive-muted)]">
+                Notes (optional)
+              </label>
+              <textarea
+                rows={4}
+                value={notes}
+                onChange={(e) => setNotes(e.target.value)}
+                placeholder="Add a note for the record..."
+                className="mt-1.5 w-full rounded-[4px] border border-[var(--hive-rule)] bg-[var(--hive-paper-light)] p-3 text-sm"
+              />
+            </div>
+          </section>
+
+          {/* Right: Human Decision */}
+          <section className="flex flex-col space-y-4 lg:col-span-3">
+            <div className="space-y-3 rounded-[4px] border border-[var(--hive-rule-soft)] bg-[var(--hive-paper-light)] p-4">
+              <p className="hive-group-tag w-full justify-center bg-[var(--hive-amber)] text-[#1D170E]">
+                {item.is_published ? "Confirmed published" : "Needs your decision"}
+              </p>
+
+              <p className="text-xs leading-relaxed text-[var(--hive-muted)]">
+                {item.is_published
+                  ? "This record is live on Neighbourhood Voice."
+                  : canPublish
+                    ? "This item has passed QA checks and is ready to publish."
+                    : "Publishing is disabled until independent QA and eligibility checks pass."}
+              </p>
+
+              {stampConfirmed && (
+                <div className="hive-stamp-confirmed flex items-center gap-2.5 rounded-[4px] border border-[#9AA88D] bg-[#C7D0BB] px-3 py-2 text-xs font-bold text-[#223326]">
+                  <img src={hiveSprites.stamp} alt="" aria-hidden="true" className="h-7 w-7 object-contain" />
+                  <span>{stampConfirmed} — confirmed by server</span>
+                </div>
+              )}
+
+              <button
+                type="button"
+                disabled={busy || !canPublish}
+                onClick={() => void handleDecision("approved", { publish: true })}
+                className="hive-btn-amber w-full"
+              >
+                {item.is_published ? "Already published" : "Approve & publish"}
+              </button>
+
+              <button
+                type="button"
+                disabled={busy || item.is_published}
+                onClick={() => setRevisionOpen(true)}
+                className="hive-btn-paper w-full"
+              >
+                Request changes
+              </button>
+
+              <button
+                type="button"
+                disabled={busy || item.is_published}
+                onClick={() => setRejectOpen(true)}
+                className="w-full rounded-[4px] py-1.5 text-xs font-semibold text-[#742821] hover:underline disabled:opacity-40"
+              >
+                Reject item
+              </button>
+            </div>
+
+            {nextItem && (
+              <div className="space-y-2 border-t border-[var(--hive-rule-soft)] pt-4">
+                <p className="hive-mono text-[10px] font-semibold uppercase tracking-wider text-[var(--hive-muted)]">
+                  Next in batch
+                </p>
+                <Link
+                  href={`/human-review/${batchId}/${nextItem.content_type}/${nextItem.id}`}
+                  className="hive-card flex items-center gap-3 p-2.5 hover:border-[var(--hive-olive)]"
+                >
+                  <div className="h-11 w-14 shrink-0 overflow-hidden rounded-[2px] bg-[var(--hive-paper-deep)]">
+                    {(nextItem.stored_image_url || nextItem.image_url) ? (
+                      <img src={(nextItem.stored_image_url || nextItem.image_url) ?? ""} alt="" className="h-full w-full object-cover" />
+                    ) : (
+                      <div className="grid h-full w-full place-items-center text-[var(--hive-muted)]">
+                        <ImageOff className="h-3.5 w-3.5 opacity-50" />
+                      </div>
+                    )}
+                  </div>
+                  <p className="line-clamp-2 flex-1 text-xs font-semibold">{nextItem.title}</p>
+                </Link>
+                <Link
+                  href={`/human-review/${batchId}/${nextItem.content_type}/${nextItem.id}`}
+                  className="hive-btn-olive w-full"
+                >
+                  <span>Next item</span>
+                  <ArrowRight className="h-4 w-4" />
+                </Link>
+              </div>
+            )}
+          </section>
+        </div>
       </div>
 
       {rejectOpen && (
@@ -222,21 +384,20 @@ export function FullScreenReview({
           count={1}
           busy={busy}
           onClose={() => setRejectOpen(false)}
-          onConfirm={async (reason, notes) => {
-            await handleDecision("rejected", { reason, notes });
+          onConfirm={(reason, note) => {
             setRejectOpen(false);
+            void handleDecision("rejected", { reason, notes: note });
           }}
         />
       )}
-
       {revisionOpen && (
         <RevisionDialog
           count={1}
           busy={busy}
           onClose={() => setRevisionOpen(false)}
-          onConfirm={async (notes) => {
-            await handleDecision("revision_requested", { notes });
+          onConfirm={(note) => {
             setRevisionOpen(false);
+            void handleDecision("revision_requested", { notes: note });
           }}
         />
       )}

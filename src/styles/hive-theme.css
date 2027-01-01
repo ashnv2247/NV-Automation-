@@ -1,0 +1,452 @@
+/* ============================================================================
+   HIVE — The Dispatch Room Theme
+   Archival editorial newsroom meets industrial publishing office.
+   ============================================================================ */
+
+:root {
+  --hive-ink: #191D19;
+  --hive-ink-soft: #222724;
+  --hive-sidebar-bg: #191D19;
+  --hive-sidebar-border: #34382F;
+  --hive-sidebar-active: #505942;
+  --hive-paper: #EDE5D2;
+  --hive-paper-light: #F3ECD9;
+  --hive-paper-deep: #DCD1B8;
+  --hive-olive: #505A42;
+  --hive-olive-dark: #353E2E;
+  --hive-olive-hover: #3F4934;
+  --hive-amber: #E9B347;
+  --hive-amber-dark: #B68026;
+  --hive-amber-hover: #DCA43A;
+  --hive-brass: #9B6D45;
+  --hive-text: #25271F;
+  --hive-muted: #68685C;
+  --hive-rule: #B5AC95;
+  --hive-rule-soft: #CEC5AE;
+  --hive-border-dark: #86816B;
+  --hive-danger: #9B342C;
+  --hive-radius: 5px;
+  --hive-radius-sm: 3px;
+  --hive-sidebar-width: 228px;
+  --hive-transition: 180ms;
+  --hive-ease: cubic-bezier(.22, .7, .24, 1);
+}
+
+.hive-dispatch {
+  color: var(--hive-text);
+  background-color: var(--hive-paper);
+  background-image:
+    linear-gradient(rgba(237, 229, 210, 0.88), rgba(237, 229, 210, 0.92)),
+    url('/hive/textures/ivory-paper.webp');
+  background-size: auto, 640px 640px;
+  font-family: var(--font-sans), Inter, ui-sans-serif, system-ui, sans-serif;
+}
+
+.hive-sidebar {
+  background-color: var(--hive-sidebar-bg);
+  background-image:
+    linear-gradient(rgba(25, 29, 25, 0.93), rgba(25, 29, 25, 0.96)),
+    url('/hive/textures/charcoal-metal.webp');
+  background-size: auto, 420px 420px;
+  color: #F2ECE0;
+}
+
+.hive-serif {
+  font-family: var(--font-serif), "Libre Baskerville", Georgia, "Times New Roman", serif;
+}
+
+.hive-mono {
+  font-family: var(--font-mono), "IBM Plex Mono", ui-monospace, SFMono-Regular, monospace;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Home Hero & Compact Panoramic Banners */
+.hive-hero {
+  position: relative;
+  isolation: isolate;
+  min-height: 278px;
+  background-color: #161814;
+  background-position: center right;
+  background-size: cover;
+  background-repeat: no-repeat;
+  color: #F6F0E5;
+}
+
+.hive-hero::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: linear-gradient(
+    90deg,
+    rgba(12, 14, 12, 0.88) 0%,
+    rgba(12, 14, 12, 0.62) 38%,
+    rgba(12, 14, 12, 0.14) 68%,
+    transparent 100%
+  );
+}
+
+.hive-banner {
+  position: relative;
+  isolation: isolate;
+  min-height: 126px;
+  background-color: #1E211E;
+  background-position: center center;
+  background-size: cover;
+  background-repeat: no-repeat;
+  color: #F6F0E5;
+}
+
+.hive-banner::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: linear-gradient(
+    90deg,
+    rgba(12, 14, 12, 0.82) 0%,
+    rgba(12, 14, 12, 0.42) 44%,
+    rgba(12, 14, 12, 0.18) 100%
+  );
+}
+
+/* Paper Surfaces & Rules */
+.hive-card {
+  background-color: var(--hive-paper-light);
+  border: 1px solid var(--hive-rule-soft);
+  border-radius: var(--hive-radius);
+}
+
+.hive-rule {
+  border-color: var(--hive-rule);
+}
+
+.hive-rule-soft {
+  border-color: var(--hive-rule-soft);
+}
+
+/* Buttons */
+.hive-btn-amber {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 40px;
+  padding: 0 18px;
+  border-radius: var(--hive-radius);
+  border: 1px solid #C89632;
+  background: var(--hive-amber);
+  color: #1D170E;
+  font-weight: 600;
+  font-size: 13px;
+  transition: background var(--hive-transition) var(--hive-ease), transform var(--hive-transition) var(--hive-ease);
+}
+
+.hive-btn-amber:hover:not(:disabled) {
+  background: var(--hive-amber-hover);
+}
+
+.hive-btn-amber:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.hive-btn-olive {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 40px;
+  padding: 0 18px;
+  border-radius: var(--hive-radius);
+  border: 1px solid #354539;
+  background: var(--hive-olive);
+  color: #F6F0E5;
+  font-weight: 600;
+  font-size: 13px;
+  transition: background var(--hive-transition) var(--hive-ease);
+}
+
+.hive-btn-olive:hover:not(:disabled) {
+  background: var(--hive-olive-hover);
+}
+
+.hive-btn-olive:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.hive-btn-paper {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 40px;
+  padding: 0 16px;
+  border-radius: var(--hive-radius);
+  border: 1px solid var(--hive-rule);
+  background: var(--hive-paper-light);
+  color: var(--hive-text);
+  font-weight: 600;
+  font-size: 13px;
+  transition: background var(--hive-transition) var(--hive-ease), border-color var(--hive-transition);
+}
+
+.hive-btn-paper:hover:not(:disabled) {
+  background: #EDE6D8;
+  border-color: var(--hive-text);
+}
+
+.hive-banner--clean::before {
+  background: linear-gradient(180deg, rgba(12, 14, 12, 0.14) 0%, rgba(12, 14, 12, 0.04) 100%);
+}
+
+/* Home Connected Workflow Plates — tactile bolted enamel nameplates */
+.hive-plate {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 78px;
+  border: 1px solid #85806A;
+  border-radius: 4px;
+  background-color: #EDE5D2;
+  background-image:
+    linear-gradient(180deg, rgba(245, 239, 224, 0.86) 0%, rgba(225, 214, 189, 0.92) 100%),
+    url('/hive/textures/ivory-paper.webp');
+  background-size: auto, 320px 320px;
+  color: #25271F;
+  overflow: hidden;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.35),
+    0 2px 3px rgba(44, 39, 22, 0.18),
+    0 1px 0 #7E7969;
+  transition: transform var(--hive-transition) var(--hive-ease), box-shadow var(--hive-transition) var(--hive-ease), border-color var(--hive-transition);
+}
+
+.hive-plate:hover {
+  transform: translateY(-2px);
+  border-color: #5C634E;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.45),
+    0 5px 10px rgba(44, 39, 22, 0.22),
+    0 2px 0 #7E7969;
+}
+
+.hive-plate-head {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 29px;
+  padding: 6px 14px;
+  border-bottom: 1px solid #2F382D;
+  background-color: #4D5740;
+  background-image:
+    linear-gradient(180deg, rgba(98, 108, 83, 0.55) 0%, rgba(58, 68, 49, 0.80) 100%),
+    url('/hive/textures/olive-steel.webp');
+  background-size: auto, 220px 220px;
+  color: #F3EDDE;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  text-align: center;
+  text-shadow: 0 1px 1px rgba(0, 0, 0, 0.4);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18);
+  white-space: nowrap;
+}
+
+.hive-plate-head::before,
+.hive-plate-head::after {
+  content: "";
+  position: absolute;
+  top: 50%;
+  width: 4.5px;
+  height: 4.5px;
+  transform: translateY(-50%);
+  border-radius: 9999px;
+  background: radial-gradient(circle at 35% 30%, #EFECE0 0%, #B4AA8C 55%, #464336 100%);
+  box-shadow: 0 1px 1px rgba(0, 0, 0, 0.45);
+}
+
+.hive-plate-head::before {
+  left: 6px;
+}
+
+.hive-plate-head::after {
+  right: 6px;
+}
+
+.hive-plate-count {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  justify-content: center;
+  padding: 8px 10px;
+  text-align: center;
+  font-family: var(--font-mono), "IBM Plex Mono", ui-monospace, monospace;
+  font-size: 26px;
+  font-weight: 700;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.02em;
+  color: #25271F;
+  text-shadow: 0 1px 0 rgba(255, 252, 244, 0.55);
+  box-shadow: inset 0 1px 3px rgba(32, 28, 20, 0.10);
+}
+
+.hive-plate[data-active="true"] {
+  border-color: #B58737;
+  background-color: #F2D287;
+  background-image:
+    linear-gradient(180deg, rgba(246, 214, 140, 0.90) 0%, rgba(234, 192, 100, 0.95) 100%),
+    url('/hive/textures/ivory-paper.webp');
+  box-shadow:
+    inset 0 1px 0 rgba(255, 248, 220, 0.55),
+    0 2px 4px rgba(138, 92, 14, 0.25),
+    0 1px 0 #A5721C;
+}
+
+.hive-plate[data-active="true"] .hive-plate-head {
+  border-bottom-color: #B58225;
+  background-color: #E9B347;
+  background-image:
+    linear-gradient(180deg, rgba(234, 188, 87, 0.72) 0%, rgba(216, 163, 59, 0.88) 100%),
+    url('/hive/textures/amber-enamel.webp');
+  color: #302717;
+  text-shadow: 0 1px 0 rgba(255, 238, 190, 0.5);
+  box-shadow: inset 0 1px 0 rgba(255, 248, 220, 0.5);
+}
+
+.hive-plate[data-active="true"] .hive-plate-head::before,
+.hive-plate[data-active="true"] .hive-plate-head::after {
+  background: radial-gradient(circle at 35% 30%, #FFF2C8 0%, #C28A22 58%, #63420A 100%);
+  box-shadow: 0 1px 1px rgba(82, 52, 8, 0.5);
+}
+
+.hive-plate[data-active="true"] .hive-plate-count {
+  color: #251B0B;
+  box-shadow: inset 0 1px 3px rgba(132, 88, 12, 0.14);
+}
+
+.hive-plate[data-stage="human_review"][data-active="false"] .hive-plate-head {
+  background-color: #B88A38;
+  background-image:
+    linear-gradient(180deg, rgba(219, 173, 86, 0.65) 0%, rgba(168, 123, 44, 0.82) 100%),
+    url('/hive/textures/amber-enamel.webp');
+  color: #231B0E;
+}
+
+@keyframes hive-home-enter {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.hive-home-enter {
+  animation: hive-home-enter 340ms var(--hive-ease) both;
+}
+
+/* Website & Content Connected Chevrons */
+.hive-chevron {
+  clip-path: polygon(0 0, calc(100% - 14px) 0, 100% 50%, calc(100% - 14px) 100%, 0 100%, 14px 50%);
+  transition: background var(--hive-transition) var(--hive-ease), color var(--hive-transition);
+}
+.hive-chevron-first {
+  clip-path: polygon(0 0, calc(100% - 14px) 0, 100% 50%, calc(100% - 14px) 100%, 0 100%);
+}
+.hive-chevron-last {
+  clip-path: polygon(0 0, 100% 0, 100% 100%, 0 100%, 14px 50%);
+}
+
+/* Editorial Group Header Strip */
+.hive-group-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 12px;
+  border-radius: 2px;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+
+/* Progress Bar */
+.hive-progress {
+  height: 7px;
+  background: #D0C9B8;
+  border-radius: 2px;
+  overflow: hidden;
+}
+
+.hive-progress > span {
+  display: block;
+  height: 100%;
+  background: var(--hive-olive);
+  transition: width 320ms var(--hive-ease);
+}
+
+/* Magazines Bookshelf */
+.hive-shelf-ledge {
+  height: 12px;
+  background: linear-gradient(180deg, #6B4D30 0%, #4E3620 55%, #372515 100%);
+  border-radius: 2px;
+  box-shadow: 0 8px 14px rgba(23, 18, 12, 0.25);
+}
+
+/* Subtle Purposeful Motion */
+@keyframes hive-slide-in {
+  from { opacity: 0; transform: translateX(-10px); }
+  to { opacity: 1; transform: translateX(0); }
+}
+
+@keyframes hive-stamp {
+  0% { transform: translateY(-14px) scale(1.06); opacity: 0.4; }
+  60% { transform: translateY(2px) scale(0.98); opacity: 1; }
+  100% { transform: translateY(0) scale(1); opacity: 1; }
+}
+
+@keyframes hive-pulse {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(237, 185, 79, 0.45); }
+  50% { box-shadow: 0 0 0 6px rgba(237, 185, 79, 0); }
+}
+
+.hive-slide-in {
+  animation: hive-slide-in 260ms var(--hive-ease) both;
+}
+
+.hive-stamp-confirmed {
+  animation: hive-stamp 280ms var(--hive-ease) both;
+}
+
+.hive-lamp-live {
+  animation: hive-pulse 1.7s ease-in-out infinite;
+}
+
+@media (max-width: 767px) {
+  .hive-hero {
+    min-height: 224px;
+    background-position: 68% center;
+  }
+  .hive-hero::before {
+    background: rgba(12, 14, 12, 0.72);
+  }
+  .hive-banner {
+    min-height: 108px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hive-dispatch *,
+  .hive-dispatch *::before,
+  .hive-dispatch *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+}

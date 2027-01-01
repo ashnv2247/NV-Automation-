@@ -19,3 +19,7 @@ export function getSupabaseAdmin(): SupabaseClient {
   });
   return cachedClient;
 }
+
+export function getSocialMediaAdmin() {
+  return getSupabaseAdmin().schema("social_media");
+}

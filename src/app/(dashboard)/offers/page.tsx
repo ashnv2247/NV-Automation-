@@ -1,11 +1,11 @@
-import { ContentListPage } from "@/components/content/content-list-page";
+import { DispatchContentDirectory, DISPATCH_HEADERS_BY_TYPE } from "@/components/dispatch/records/DispatchContentDirectory";
 
 export default function OffersPage() {
   return (
-    <ContentListPage
-      contentType="offer"
-      title="Business Offers"
-      subtitle="Promotional offers associated with verified business profiles."
+    <DispatchContentDirectory
+      type="offer"
+      title="Offers"
+      headerImage={DISPATCH_HEADERS_BY_TYPE.offer}
     />
   );
 }

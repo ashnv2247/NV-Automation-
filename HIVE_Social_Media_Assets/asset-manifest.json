@@ -1,0 +1,277 @@
+{
+  "version": 1,
+  "assets": [
+    {
+      "path": "hive/brand/hive-favicon.png",
+      "url": "/hive/brand/hive-favicon.png",
+      "width": 64,
+      "height": 64,
+      "bytes": 1940,
+      "demo_only": false
+    },
+    {
+      "path": "hive/brand/hive-mark.png",
+      "url": "/hive/brand/hive-mark.png",
+      "width": 512,
+      "height": 512,
+      "bytes": 7267,
+      "demo_only": false
+    },
+    {
+      "path": "hive/social-media/avatars/harper.webp",
+      "url": "/hive/social-media/avatars/harper.webp",
+      "width": 512,
+      "height": 512,
+      "bytes": 45098,
+      "demo_only": false
+    },
+    {
+      "path": "hive/social-media/avatars/lisa.webp",
+      "url": "/hive/social-media/avatars/lisa.webp",
+      "width": 512,
+      "height": 512,
+      "bytes": 39506,
+      "demo_only": false
+    },
+    {
+      "path": "hive/social-media/avatars/olivia.webp",
+      "url": "/hive/social-media/avatars/olivia.webp",
+      "width": 512,
+      "height": 512,
+      "bytes": 40564,
+      "demo_only": false
+    },
+    {
+      "path": "hive/social-media/demo/cafe-storefront.webp",
+      "url": "/hive/social-media/demo/cafe-storefront.webp",
+      "width": 764,
+      "height": 337,
+      "bytes": 78028,
+      "demo_only": true
+    },
+    {
+      "path": "hive/social-media/demo/cinema.webp",
+      "url": "/hive/social-media/demo/cinema.webp",
+      "width": 764,
+      "height": 337,
+      "bytes": 53604,
+      "demo_only": true
+    },
+    {
+      "path": "hive/social-media/demo/coastal-walk.webp",
+      "url": "/hive/social-media/demo/coastal-walk.webp",
+      "width": 539,
+      "height": 720,
+      "bytes": 162230,
+      "demo_only": true
+    },
+    {
+      "path": "hive/social-media/demo/coffee-pastries.webp",
+      "url": "/hive/social-media/demo/coffee-pastries.webp",
+      "width": 764,
+      "height": 337,
+      "bytes": 46668,
+      "demo_only": true
+    },
+    {
+      "path": "hive/social-media/demo/community-market.webp",
+      "url": "/hive/social-media/demo/community-market.webp",
+      "width": 764,
+      "height": 338,
+      "bytes": 87522,
+      "demo_only": true
+    },
+    {
+      "path": "hive/social-media/demo/jacaranda-street.webp",
+      "url": "/hive/social-media/demo/jacaranda-street.webp",
+      "width": 539,
+      "height": 720,
+      "bytes": 177778,
+      "demo_only": true
+    },
+    {
+      "path": "hive/social-media/demo/library.webp",
+      "url": "/hive/social-media/demo/library.webp",
+      "width": 764,
+      "height": 337,
+      "bytes": 80210,
+      "demo_only": true
+    },
+    {
+      "path": "hive/social-media/demo/ocean-pool.webp",
+      "url": "/hive/social-media/demo/ocean-pool.webp",
+      "width": 764,
+      "height": 338,
+      "bytes": 88066,
+      "demo_only": true
+    },
+    {
+      "path": "hive/social-media/demo/summer-beach.webp",
+      "url": "/hive/social-media/demo/summer-beach.webp",
+      "width": 539,
+      "height": 720,
+      "bytes": 50586,
+      "demo_only": true
+    },
+    {
+      "path": "hive/social-media/headers/activity-logs.webp",
+      "url": "/hive/social-media/headers/activity-logs.webp",
+      "width": 2172,
+      "height": 198,
+      "bytes": 82772,
+      "demo_only": false
+    },
+    {
+      "path": "hive/social-media/headers/ai-team.webp",
+      "url": "/hive/social-media/headers/ai-team.webp",
+      "width": 2172,
+      "height": 191,
+      "bytes": 68076,
+      "demo_only": false
+    },
+    {
+      "path": "hive/social-media/headers/calendar.webp",
+      "url": "/hive/social-media/headers/calendar.webp",
+      "width": 2172,
+      "height": 178,
+      "bytes": 51858,
+      "demo_only": false
+    },
+    {
+      "path": "hive/social-media/headers/campaigns.webp",
+      "url": "/hive/social-media/headers/campaigns.webp",
+      "width": 2172,
+      "height": 177,
+      "bytes": 61718,
+      "demo_only": false
+    },
+    {
+      "path": "hive/social-media/headers/content-studio.webp",
+      "url": "/hive/social-media/headers/content-studio.webp",
+      "width": 2172,
+      "height": 176,
+      "bytes": 65178,
+      "demo_only": false
+    },
+    {
+      "path": "hive/social-media/headers/newsletters.webp",
+      "url": "/hive/social-media/headers/newsletters.webp",
+      "width": 2172,
+      "height": 193,
+      "bytes": 79910,
+      "demo_only": false
+    },
+    {
+      "path": "hive/social-media/headers/overview.webp",
+      "url": "/hive/social-media/headers/overview.webp",
+      "width": 2172,
+      "height": 178,
+      "bytes": 64220,
+      "demo_only": false
+    },
+    {
+      "path": "hive/social-media/headers/review-detail.webp",
+      "url": "/hive/social-media/headers/review-detail.webp",
+      "width": 2172,
+      "height": 126,
+      "bytes": 50116,
+      "demo_only": false
+    },
+    {
+      "path": "hive/social-media/sprites/calendar.png",
+      "url": "/hive/social-media/sprites/calendar.png",
+      "width": 690,
+      "height": 579,
+      "bytes": 501487,
+      "demo_only": false
+    },
+    {
+      "path": "hive/social-media/sprites/campaign-folder.png",
+      "url": "/hive/social-media/sprites/campaign-folder.png",
+      "width": 690,
+      "height": 620,
+      "bytes": 525249,
+      "demo_only": false
+    },
+    {
+      "path": "hive/social-media/sprites/microphone.png",
+      "url": "/hive/social-media/sprites/microphone.png",
+      "width": 622,
+      "height": 620,
+      "bytes": 263001,
+      "demo_only": false
+    },
+    {
+      "path": "hive/social-media/sprites/newsletter-envelope.png",
+      "url": "/hive/social-media/sprites/newsletter-envelope.png",
+      "width": 622,
+      "height": 579,
+      "bytes": 425735,
+      "demo_only": false
+    },
+    {
+      "path": "hive/social-media/sprites/sorting-tray.png",
+      "url": "/hive/social-media/sprites/sorting-tray.png",
+      "width": 700,
+      "height": 620,
+      "bytes": 372855,
+      "demo_only": false
+    },
+    {
+      "path": "hive/social-media/team/harper.webp",
+      "url": "/hive/social-media/team/harper.webp",
+      "width": 2172,
+      "height": 237,
+      "bytes": 78482,
+      "demo_only": false
+    },
+    {
+      "path": "hive/social-media/team/lisa.webp",
+      "url": "/hive/social-media/team/lisa.webp",
+      "width": 2172,
+      "height": 235,
+      "bytes": 134334,
+      "demo_only": false
+    },
+    {
+      "path": "hive/social-media/team/olivia.webp",
+      "url": "/hive/social-media/team/olivia.webp",
+      "width": 2172,
+      "height": 240,
+      "bytes": 98506,
+      "demo_only": false
+    },
+    {
+      "path": "hive/textures/amber-enamel.webp",
+      "url": "/hive/textures/amber-enamel.webp",
+      "width": 615,
+      "height": 615,
+      "bytes": 45954,
+      "demo_only": false
+    },
+    {
+      "path": "hive/textures/charcoal-metal.webp",
+      "url": "/hive/textures/charcoal-metal.webp",
+      "width": 615,
+      "height": 615,
+      "bytes": 70658,
+      "demo_only": false
+    },
+    {
+      "path": "hive/textures/ivory-paper.webp",
+      "url": "/hive/textures/ivory-paper.webp",
+      "width": 615,
+      "height": 615,
+      "bytes": 26106,
+      "demo_only": false
+    },
+    {
+      "path": "hive/textures/olive-steel.webp",
+      "url": "/hive/textures/olive-steel.webp",
+      "width": 615,
+      "height": 615,
+      "bytes": 52674,
+      "demo_only": false
+    }
+  ]
+}

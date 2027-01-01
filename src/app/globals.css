@@ -1,83 +1,85 @@
+@import "../styles/hive-theme.css";
+
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
 
 @layer base {
   :root {
-    --background: 60 8% 97%;
-    --foreground: 48 6% 14%;
-    --card: 0 0% 100%;
-    --card-foreground: 48 6% 14%;
-    --popover: 0 0% 100%;
-    --popover-foreground: 48 6% 14%;
-    --primary: 13 86% 61%;
-    --primary-foreground: 0 0% 100%;
-    --secondary: 50 9% 93%;
-    --secondary-foreground: 48 6% 14%;
-    --muted: 45 10% 95%;
-    --muted-foreground: 45 5% 43%;
-    --accent: 44 12% 94%;
-    --accent-foreground: 48 6% 14%;
-    --destructive: 0 76% 52%;
-    --destructive-foreground: 210 40% 98%;
-    --border: 45 10% 88%;
-    --input: 45 10% 84%;
-    --ring: 13 86% 61%;
-    --canvas: 60 4% 93%;
-    --ink: 60 5% 14%;
-    --ink-foreground: 0 0% 100%;
-    --brand-soft: 13 86% 96%;
-    --brand-soft-foreground: 13 60% 42%;
-    --radius: 0.875rem;
-    --hr-forest: #123D2D;
-    --hr-forest-hover: #0B3022;
-    --hr-sidebar: #09291F;
-    --hr-cream: #F8F7F3;
-    --hr-warm: #F2F0EA;
-    --hr-ink: #17211B;
-    --hr-muted: #657069;
-    --hr-border: #E4E6E0;
-    --hr-success: #247547;
-    --hr-warning: #B7791F;
-    --hr-destructive: #B42318;
+    --background: 42 36% 87%;
+    --foreground: 108 6% 13%;
+    --card: 39 45% 93%;
+    --card-foreground: 108 6% 13%;
+    --popover: 39 45% 94%;
+    --popover-foreground: 108 6% 13%;
+    --primary: 40 81% 62%;
+    --primary-foreground: 38 40% 10%;
+    --secondary: 41 25% 84%;
+    --secondary-foreground: 108 6% 13%;
+    --muted: 42 26% 86%;
+    --muted-foreground: 84 6% 33%;
+    --accent: 41 28% 85%;
+    --accent-foreground: 108 6% 13%;
+    --destructive: 5 56% 39%;
+    --destructive-foreground: 40 45% 96%;
+    --border: 46 10% 58%;
+    --input: 45 12% 66%;
+    --ring: 36 100% 35%;
+    --canvas: 42 36% 87%;
+    --ink: 150 8% 10%;
+    --ink-foreground: 39 45% 94%;
+    --brand-soft: 40 69% 88%;
+    --brand-soft-foreground: 35 62% 24%;
+    --radius: 0.3125rem;
+    --hr-forest: #485C4D;
+    --hr-forest-hover: #3B4C3F;
+    --hr-sidebar: #171B19;
+    --hr-cream: #EAE2D0;
+    --hr-warm: #F6F0E5;
+    --hr-ink: #20231F;
+    --hr-muted: #55594F;
+    --hr-border: #9E9988;
+    --hr-success: #3B5440;
+    --hr-warning: #9B6D45;
+    --hr-destructive: #9B342C;
   }
 
   .dark {
-    --background: 222 47% 7%;
-    --foreground: 210 40% 96%;
-    --card: 222 40% 10%;
-    --card-foreground: 210 40% 96%;
-    --popover: 222 40% 10%;
-    --popover-foreground: 210 40% 96%;
-    --primary: 13 86% 64%;
-    --primary-foreground: 0 0% 100%;
-    --secondary: 217 30% 16%;
-    --secondary-foreground: 210 40% 96%;
-    --muted: 217 30% 16%;
-    --muted-foreground: 215 20% 66%;
-    --accent: 217 30% 16%;
-    --accent-foreground: 210 40% 96%;
-    --destructive: 0 63% 38%;
-    --destructive-foreground: 210 40% 98%;
-    --border: 217 28% 19%;
-    --input: 217 28% 22%;
-    --ring: 13 86% 64%;
-    --canvas: 60 8% 8%;
-    --ink: 60 5% 15%;
-    --ink-foreground: 0 0% 100%;
-    --brand-soft: 13 38% 20%;
-    --brand-soft-foreground: 13 86% 83%;
-    --hr-forest: #1E5A43;
-    --hr-forest-hover: #154533;
-    --hr-sidebar: #09291F;
-    --hr-cream: hsl(222 47% 7%);
-    --hr-warm: hsl(217 30% 14%);
-    --hr-ink: hsl(210 40% 96%);
-    --hr-muted: hsl(215 20% 66%);
-    --hr-border: hsl(217 28% 19%);
-    --hr-success: #34D399;
-    --hr-warning: #FBBF24;
-    --hr-destructive: #F87171;
+    --background: 150 9% 9%;
+    --foreground: 40 28% 92%;
+    --card: 150 8% 13%;
+    --card-foreground: 40 28% 92%;
+    --popover: 150 8% 13%;
+    --popover-foreground: 40 28% 92%;
+    --primary: 40 81% 62%;
+    --primary-foreground: 38 40% 10%;
+    --secondary: 150 7% 18%;
+    --secondary-foreground: 40 28% 92%;
+    --muted: 150 7% 18%;
+    --muted-foreground: 44 10% 66%;
+    --accent: 150 7% 20%;
+    --accent-foreground: 40 28% 92%;
+    --destructive: 5 55% 48%;
+    --destructive-foreground: 40 45% 96%;
+    --border: 150 6% 24%;
+    --input: 150 6% 27%;
+    --ring: 40 81% 62%;
+    --canvas: 150 9% 9%;
+    --ink: 150 8% 8%;
+    --ink-foreground: 40 28% 92%;
+    --brand-soft: 38 35% 22%;
+    --brand-soft-foreground: 40 78% 82%;
+    --hr-forest: #485C4D;
+    --hr-forest-hover: #566E5C;
+    --hr-sidebar: #111412;
+    --hr-cream: #171B19;
+    --hr-warm: #1F2421;
+    --hr-ink: #F2ECE0;
+    --hr-muted: #A6A396;
+    --hr-border: #3B403B;
+    --hr-success: #86A789;
+    --hr-warning: #EDB94F;
+    --hr-destructive: #E07A70;
   }
 }
 
@@ -97,59 +99,52 @@
   input:focus-visible,
   select:focus-visible,
   textarea:focus-visible {
-    @apply ring-2 ring-ring ring-offset-2 ring-offset-background;
+    outline: 3px solid #B56B00;
+    outline-offset: 2px;
   }
 }
 
-/* Harmonized AG Grid Quartz Tokens */
+/* Harmonized AG Grid Quartz Tokens (Dispatch Room Paper) */
 .ag-theme-quartz {
-  --ag-font-family: inherit;
+  --ag-font-family: var(--font-sans), Inter, sans-serif;
   --ag-font-size: 13px;
   --ag-grid-size: 7px;
   --ag-cell-horizontal-padding: 16px;
-  --ag-header-height: 46px;
-  --ag-row-height: 68px;
-  --ag-background-color: hsl(var(--card));
-  --ag-foreground-color: hsl(var(--foreground));
-  --ag-header-background-color: hsl(var(--muted) / 0.35);
-  --ag-header-foreground-color: hsl(var(--muted-foreground));
-  --ag-border-color: hsl(var(--border) / 0.6);
-  --ag-row-border-color: hsl(var(--border) / 0.45);
-  --ag-row-hover-color: hsl(var(--primary) / 0.035);
-  --ag-selected-row-background-color: hsl(var(--primary) / 0.075);
-  --ag-header-cell-hover-background-color: hsl(var(--muted) / 0.65);
-  --ag-wrapper-border-radius: 0;
-  --ag-checkbox-checked-color: hsl(var(--primary));
-  --ag-checkbox-border-radius: 5px;
+  --ag-header-height: 44px;
+  --ag-row-height: 72px;
+  --ag-background-color: #F6F0E5;
+  --ag-foreground-color: #20231F;
+  --ag-header-background-color: #E3DAC6;
+  --ag-header-foreground-color: #454840;
+  --ag-border-color: #C7C1B1;
+  --ag-row-border-color: #D2CBB9;
+  --ag-row-hover-color: rgba(72, 92, 77, 0.06);
+  --ag-selected-row-background-color: rgba(237, 185, 79, 0.16);
+  --ag-header-cell-hover-background-color: #DAD0B9;
+  --ag-wrapper-border-radius: 5px;
+  --ag-checkbox-checked-color: #485C4D;
+  --ag-checkbox-border-radius: 3px;
 }
 
 .ag-theme-quartz-dark {
-  --ag-font-family: inherit;
+  --ag-font-family: var(--font-sans), Inter, sans-serif;
   --ag-font-size: 13px;
   --ag-grid-size: 7px;
   --ag-cell-horizontal-padding: 16px;
-  --ag-header-height: 46px;
-  --ag-row-height: 68px;
-  --ag-background-color: hsl(var(--card));
-  --ag-foreground-color: hsl(var(--foreground));
-  --ag-header-background-color: hsl(var(--muted) / 0.45);
-  --ag-header-foreground-color: hsl(var(--muted-foreground));
-  --ag-border-color: hsl(var(--border) / 0.8);
-  --ag-row-border-color: hsl(var(--border) / 0.65);
-  --ag-row-hover-color: hsl(var(--primary) / 0.1);
-  --ag-selected-row-background-color: hsl(var(--primary) / 0.16);
-  --ag-header-cell-hover-background-color: hsl(var(--muted));
-  --ag-wrapper-border-radius: 0;
-  --ag-checkbox-checked-color: hsl(var(--primary));
-  --ag-checkbox-border-radius: 5px;
-}
-
-.ag-theme-quartz .ag-header-cell-text,
-.ag-theme-quartz-dark .ag-header-cell-text {
-  font-size: 13px;
-  font-weight: 500;
-  letter-spacing: -0.005em;
-  text-transform: none;
+  --ag-header-height: 44px;
+  --ag-row-height: 72px;
+  --ag-background-color: #1F2421;
+  --ag-foreground-color: #F2ECE0;
+  --ag-header-background-color: #171B19;
+  --ag-header-foreground-color: #B4B09F;
+  --ag-border-color: #3B403B;
+  --ag-row-border-color: #2F342F;
+  --ag-row-hover-color: rgba(237, 185, 79, 0.08);
+  --ag-selected-row-background-color: rgba(237, 185, 79, 0.14);
+  --ag-header-cell-hover-background-color: #262C28;
+  --ag-wrapper-border-radius: 5px;
+  --ag-checkbox-checked-color: #EDB94F;
+  --ag-checkbox-border-radius: 3px;
 }
 
 .ag-theme-quartz .ag-cell,
@@ -164,28 +159,11 @@
 }
 
 .nv-data-grid .ag-header {
-  border-bottom: 1px solid hsl(var(--border) / 0.7);
-}
-
-.nv-data-grid .ag-paging-panel {
-  min-height: 52px;
-  border-top: 1px solid hsl(var(--border) / 0.7);
-}
-
-.nv-empty-grid {
-  display: inline-flex;
-  align-items: center;
-  border: 1px dashed hsl(var(--border));
-  border-radius: 999px;
-  background: hsl(var(--muted) / 0.7);
-  padding: 10px 16px;
-  color: hsl(var(--muted-foreground));
-  font-size: 13px;
-  font-weight: 500;
+  border-bottom: 1px solid #9E9988;
 }
 
 .font-editorial {
-  font-family: var(--font-serif), Georgia, Cambria, "Times New Roman", serif;
+  font-family: var(--font-serif), "Libre Baskerville", Georgia, serif;
 }
 
 .tabular-nums {
@@ -194,38 +172,36 @@
 
 .nv-sidebar {
   @media (prefers-reduced-motion: no-preference) {
-    transition: width 200ms cubic-bezier(0.22, 1, 0.36, 1);
-  }
-}
-
-.nv-drawer-right {
-  @media (prefers-reduced-motion: no-preference) {
-    transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1), opacity 180ms ease-out;
-    @starting-style {
-      opacity: 0;
-      transform: translateX(24px);
-    }
+    transition: width 180ms cubic-bezier(.22, .7, .24, 1);
   }
 }
 
 .nv-drawer-left {
   @media (prefers-reduced-motion: no-preference) {
-    transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1), opacity 180ms ease-out;
+    transition: transform 200ms cubic-bezier(.22, .7, .24, 1), opacity 160ms ease-out;
     @starting-style {
       opacity: 0;
-      transform: translateX(-24px);
+      transform: translateX(-20px);
     }
   }
 }
 
-/* Subtle, calm custom scrollbars */
-* {
-  scrollbar-width: thin;
-  scrollbar-color: rgba(101, 112, 105, 0.28) transparent;
+/* Dark mode override for .hive-dispatch wrapper */
+.dark .hive-dispatch {
+  --hive-paper: #171B19;
+  --hive-paper-light: #1F2421;
+  --hive-paper-deep: #141715;
+  --hive-text: #F2ECE0;
+  --hive-muted: #ABA799;
+  --hive-rule: #414740;
+  --hive-rule-soft: #2E332E;
+  background-color: #171B19;
+  background-image: none;
 }
 
-.dark * {
-  scrollbar-color: rgba(148, 163, 184, 0.24) transparent;
+* {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(101, 106, 95, 0.35) transparent;
 }
 
 *::-webkit-scrollbar {
@@ -238,23 +214,6 @@
 }
 
 *::-webkit-scrollbar-thumb {
-  background-color: rgba(101, 112, 105, 0.25);
-  border-radius: 9999px;
-  transition: background-color 150ms ease;
-}
-
-*::-webkit-scrollbar-thumb:hover {
-  background-color: rgba(18, 61, 45, 0.45);
-}
-
-.dark *::-webkit-scrollbar-thumb {
-  background-color: rgba(148, 163, 184, 0.22);
-}
-
-.dark *::-webkit-scrollbar-thumb:hover {
-  background-color: rgba(148, 163, 184, 0.42);
-}
-
-*::-webkit-scrollbar-corner {
-  background: transparent;
+  background-color: rgba(101, 106, 95, 0.35);
+  border-radius: 3px;
 }

@@ -1,11 +1,11 @@
-import { CanonicalGridPage } from "@/components/canonical/canonical-grid-page";
+import { DispatchContentDirectory, DISPATCH_HEADERS_BY_TYPE } from "@/components/dispatch/records/DispatchContentDirectory";
 
 export default function EventsPage() {
   return (
-    <CanonicalGridPage
+    <DispatchContentDirectory
       type="event"
-      heading="Events"
-      subheading="Manage, screen, prepare, and track events for Neighbourhood Voice publication."
+      title="Events"
+      headerImage={DISPATCH_HEADERS_BY_TYPE.event}
     />
   );
 }

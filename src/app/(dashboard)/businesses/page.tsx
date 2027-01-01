@@ -1,11 +1,11 @@
-import { CanonicalGridPage } from "@/components/canonical/canonical-grid-page";
+import { DispatchContentDirectory, DISPATCH_HEADERS_BY_TYPE } from "@/components/dispatch/records/DispatchContentDirectory";
 
 export default function BusinessesPage() {
   return (
-    <CanonicalGridPage
+    <DispatchContentDirectory
       type="business"
-      heading="Business Profiles"
-      subheading="Manage, screen, prepare, and track local business profiles for Neighbourhood Voice."
+      title="Businesses"
+      headerImage={DISPATCH_HEADERS_BY_TYPE.business}
     />
   );
 }

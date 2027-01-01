@@ -1,0 +1,56 @@
+/* Optional extension, scoped to Social Media. Match the supplied reference, not a redesign. */
+.hive-social {
+  --hive-paper: #eee9da;
+  --hive-panel: #f5f1e5;
+  --hive-ink: #22251f;
+  --hive-muted: #66685e;
+  --hive-line: #c9c3b4;
+  --hive-olive: #405747;
+  --hive-sage: #c9d1bc;
+  --hive-amber: #efb64d;
+  --hive-charcoal: #1b1e1a;
+  --hive-heading: Georgia, "Times New Roman", serif;
+  --hive-body: Arial, Helvetica, sans-serif;
+  --hive-mono: "Courier New", monospace;
+  color: var(--hive-ink);
+  background: linear-gradient(#eee9daeb,#eee9daeb), url("/hive/textures/ivory-paper.webp");
+  min-height: 100%;
+  font: 15px/1.45 var(--hive-body);
+}
+.hive-social__banner {
+  display:flex; align-items:center; position:relative;
+  min-height:120px; padding:24px 32px;
+  color:#fff2d8;
+  background:linear-gradient(90deg,#0d100dc9 0%,#0d100d35 40%,transparent 70%), var(--hive-banner) center/cover no-repeat;
+}
+.hive-social__banner-title { font:700 22px/1.2 var(--hive-heading); letter-spacing:.045em; }
+.hive-social__banner-subtitle { font:11px/1.5 var(--hive-mono); letter-spacing:.12em; }
+.hive-social__body { padding:24px 32px; }
+.hive-social h1 { font:700 clamp(28px,3vw,40px)/1.1 var(--hive-heading); margin:0; }
+.hive-social h2 { font:700 23px/1.2 var(--hive-heading); }
+.hive-social__panel { background:var(--hive-panel); border:1px solid var(--hive-line); border-radius:4px; }
+.hive-social__panel-heading { padding:10px 14px; border-bottom:1px solid var(--hive-line); font:700 12px/1.3 var(--hive-mono); text-transform:uppercase; }
+.hive-social__panel-heading[data-state="draft"] { background:var(--hive-sage); }
+.hive-social__panel-heading[data-state="awaiting"] { background:#f2d38f; }
+.hive-social__panel-heading[data-state="approved"] { background:var(--hive-olive); color:white; }
+.hive-social__button { display:inline-flex; align-items:center; gap:8px; min-height:40px; padding:8px 14px; border-radius:4px; border:1px solid var(--hive-line); background:var(--hive-panel); color:var(--hive-ink); cursor:pointer; font:600 14px/1.2 var(--hive-body); }
+.hive-social__button--primary { background:var(--hive-amber); border-color:#c8963b; }
+.hive-social__button--review { background:var(--hive-olive); color:white; border-color:var(--hive-olive); }
+.hive-social__button:focus-visible, .hive-social a:focus-visible { outline:3px solid #a66a16; outline-offset:3px; }
+.hive-social__button:disabled { opacity:.55; cursor:not-allowed; }
+.hive-social__team-art { width:100%; height:128px; object-fit:cover; display:block; }
+.hive-social__avatar { width:40px; height:40px; object-fit:cover; border-radius:50%; }
+.hive-social__empty { padding:32px 20px; text-align:center; }
+.hive-social__empty img { width:100px; height:100px; object-fit:contain; display:block; margin:0 auto 12px; }
+.hive-social__table { width:100%; border-collapse:collapse; font-size:14px; }
+.hive-social__table td,.hive-social__table th { padding:12px 14px; text-align:left; vertical-align:middle; border-bottom:1px solid var(--hive-line); }
+.hive-social__table tbody tr:hover { background:#e6e3d3; }
+.hive-social__table th { font:700 12px/1.4 var(--hive-mono); text-transform:uppercase; }
+@media(max-width:900px) {
+  .hive-social__banner { min-height:100px; padding:20px; background-position:center; }
+  .hive-social__body { padding:20px; }
+  .hive-social__table-wrap { overflow-x:auto; }
+}
+@media(prefers-reduced-motion:reduce) {
+  .hive-social *, .hive-social *::before, .hive-social *::after { scroll-behavior:auto; transition:none !important; animation:none !important; }
+}

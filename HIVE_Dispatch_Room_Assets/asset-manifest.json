@@ -1,0 +1,270 @@
+{
+  "name": "HIVE Dispatch Room",
+  "generated_artwork": true,
+  "assets": [
+    {
+      "path": "/hive/brand/hive-favicon.png",
+      "width": 64,
+      "height": 64,
+      "bytes": 1940,
+      "category": "brand",
+      "demo_only": false
+    },
+    {
+      "path": "/hive/brand/hive-mark.png",
+      "width": 512,
+      "height": 512,
+      "bytes": 7267,
+      "category": "brand",
+      "demo_only": false
+    },
+    {
+      "path": "/hive/demo/content/cafe-storefront.webp",
+      "width": 764,
+      "height": 337,
+      "bytes": 78028,
+      "category": "demo",
+      "demo_only": true
+    },
+    {
+      "path": "/hive/demo/content/cinema.webp",
+      "width": 764,
+      "height": 337,
+      "bytes": 53604,
+      "category": "demo",
+      "demo_only": true
+    },
+    {
+      "path": "/hive/demo/content/coffee-pastries.webp",
+      "width": 764,
+      "height": 337,
+      "bytes": 46668,
+      "category": "demo",
+      "demo_only": true
+    },
+    {
+      "path": "/hive/demo/content/community-market.webp",
+      "width": 764,
+      "height": 338,
+      "bytes": 87522,
+      "category": "demo",
+      "demo_only": true
+    },
+    {
+      "path": "/hive/demo/content/library.webp",
+      "width": 764,
+      "height": 337,
+      "bytes": 80210,
+      "category": "demo",
+      "demo_only": true
+    },
+    {
+      "path": "/hive/demo/content/ocean-pool.webp",
+      "width": 764,
+      "height": 338,
+      "bytes": 88066,
+      "category": "demo",
+      "demo_only": true
+    },
+    {
+      "path": "/hive/demo/covers/coastal-walk.webp",
+      "width": 539,
+      "height": 720,
+      "bytes": 162230,
+      "category": "demo",
+      "demo_only": true
+    },
+    {
+      "path": "/hive/demo/covers/jacaranda-street.webp",
+      "width": 539,
+      "height": 720,
+      "bytes": 177778,
+      "category": "demo",
+      "demo_only": true
+    },
+    {
+      "path": "/hive/demo/covers/ocean-pool.webp",
+      "width": 539,
+      "height": 720,
+      "bytes": 77062,
+      "category": "demo",
+      "demo_only": true
+    },
+    {
+      "path": "/hive/demo/covers/summer-beach.webp",
+      "width": 539,
+      "height": 720,
+      "bytes": 50586,
+      "category": "demo",
+      "demo_only": true
+    },
+    {
+      "path": "/hive/headers/activity.webp",
+      "width": 2172,
+      "height": 176,
+      "bytes": 73908,
+      "category": "headers",
+      "demo_only": false
+    },
+    {
+      "path": "/hive/headers/ai-employees.webp",
+      "width": 2172,
+      "height": 177,
+      "bytes": 73498,
+      "category": "headers",
+      "demo_only": false
+    },
+    {
+      "path": "/hive/headers/businesses.webp",
+      "width": 2172,
+      "height": 181,
+      "bytes": 59546,
+      "category": "headers",
+      "demo_only": false
+    },
+    {
+      "path": "/hive/headers/events.webp",
+      "width": 2172,
+      "height": 180,
+      "bytes": 107940,
+      "category": "headers",
+      "demo_only": false
+    },
+    {
+      "path": "/hive/headers/home.webp",
+      "width": 2172,
+      "height": 724,
+      "bytes": 230960,
+      "category": "headers",
+      "demo_only": false
+    },
+    {
+      "path": "/hive/headers/magazines.webp",
+      "width": 2172,
+      "height": 198,
+      "bytes": 96408,
+      "category": "headers",
+      "demo_only": false
+    },
+    {
+      "path": "/hive/headers/offers.webp",
+      "width": 2172,
+      "height": 174,
+      "bytes": 122532,
+      "category": "headers",
+      "demo_only": false
+    },
+    {
+      "path": "/hive/headers/outreach.webp",
+      "width": 2172,
+      "height": 153,
+      "bytes": 68984,
+      "category": "headers",
+      "demo_only": false
+    },
+    {
+      "path": "/hive/headers/review-detail.webp",
+      "width": 2172,
+      "height": 178,
+      "bytes": 84234,
+      "category": "headers",
+      "demo_only": false
+    },
+    {
+      "path": "/hive/headers/review-inbox.webp",
+      "width": 2172,
+      "height": 187,
+      "bytes": 93636,
+      "category": "headers",
+      "demo_only": false
+    },
+    {
+      "path": "/hive/headers/settings.webp",
+      "width": 2172,
+      "height": 177,
+      "bytes": 62748,
+      "category": "headers",
+      "demo_only": false
+    },
+    {
+      "path": "/hive/headers/social-media.webp",
+      "width": 2172,
+      "height": 170,
+      "bytes": 76446,
+      "category": "headers",
+      "demo_only": false
+    },
+    {
+      "path": "/hive/headers/website-content.webp",
+      "width": 2172,
+      "height": 173,
+      "bytes": 81298,
+      "category": "headers",
+      "demo_only": false
+    },
+    {
+      "path": "/hive/sprites/amber-lamp.png",
+      "width": 620,
+      "height": 579,
+      "bytes": 387788,
+      "category": "sprites",
+      "demo_only": false
+    },
+    {
+      "path": "/hive/sprites/date-stamp.png",
+      "width": 612,
+      "height": 620,
+      "bytes": 321955,
+      "category": "sprites",
+      "demo_only": false
+    },
+    {
+      "path": "/hive/sprites/manila-folder.png",
+      "width": 692,
+      "height": 579,
+      "bytes": 475600,
+      "category": "sprites",
+      "demo_only": false
+    },
+    {
+      "path": "/hive/sprites/sorting-tray.png",
+      "width": 700,
+      "height": 620,
+      "bytes": 372855,
+      "category": "sprites",
+      "demo_only": false
+    },
+    {
+      "path": "/hive/textures/amber-enamel.webp",
+      "width": 615,
+      "height": 615,
+      "bytes": 45954,
+      "category": "textures",
+      "demo_only": false
+    },
+    {
+      "path": "/hive/textures/charcoal-metal.webp",
+      "width": 615,
+      "height": 615,
+      "bytes": 70658,
+      "category": "textures",
+      "demo_only": false
+    },
+    {
+      "path": "/hive/textures/ivory-paper.webp",
+      "width": 615,
+      "height": 615,
+      "bytes": 26106,
+      "category": "textures",
+      "demo_only": false
+    },
+    {
+      "path": "/hive/textures/olive-steel.webp",
+      "width": 615,
+      "height": 615,
+      "bytes": 52674,
+      "category": "textures",
+      "demo_only": false
+    }
+  ]
+}
